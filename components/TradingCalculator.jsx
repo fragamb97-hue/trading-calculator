@@ -147,9 +147,9 @@ const getCapitalTiers = (sheet) => {
 };
 
 
-// Maggiorazione usata SOLO nella formula dei lotti: k8 si calcola con (prezzo XAUUSD + 50).
-// Il riquadro "Prezzo Approx" continua a mostrare il prezzo vero.
-const MAGGIORAZIONE_PREZZO_LOTTI = 50;
+// Maggiorazione usata SOLO nella formula dei lotti: k8 si calcola con (Valore XAUUSD + 100).
+// Il riquadro "Valore XAUUSD" continua a mostrare il prezzo vero.
+const MAGGIORAZIONE_PREZZO_LOTTI = 100;
 
 const SOGLIA_MIN = {
   'fundingtraders': [4502, 9004, 22510, 45020, 90040],
@@ -714,7 +714,7 @@ const TradingCalculator = () => {
 
   // Calcoli principali ottimizzati
   useEffect(() => {
-    // Prezzo usato nella formula dei lotti: prezzo XAUUSD + 50.
+    // Prezzo usato nella formula dei lotti: Valore XAUUSD + 100 (vedi MAGGIORAZIONE_PREZZO_LOTTI).
     // L'EURUSD (circa 1.1) resta com'è.
     const prezzoPerLotti = prezzoApprox > 100 ? prezzoApprox + MAGGIORAZIONE_PREZZO_LOTTI : prezzoApprox;
 
