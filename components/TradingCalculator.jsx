@@ -11,11 +11,68 @@ const DEFAULT_CREDENTIALS = {
   'Angelo': '2500',
   'Giorgio': '2500',
   '3': '2500',
+  'prova': '1',
   '1': '1'
 };
 
+// Livelli intermedi da 25.000$ (varianti del livello 3). Nei permessi si indicano con queste costanti.
+// Nei calcoli valgono in tutto come il livello 3, tranne: l8_base, adjustments (dove indicati) e fogli disattivati.
+const LIVELLO_3_RIDOTTO = 2.5;       // "$2000"
+const LIVELLO_3_RIDOTTO_PLUS = 2.75; // "$2000 Plus"
+
+const VARIANTI_LIVELLO_3 = {
+  [LIVELLO_3_RIDOTTO]: {
+    nome: '$2000',
+    // l8_base per foglio e fase (i fogli non elencati usano quelli del livello 3)
+    l8_base: {
+      'FundedNext':       { fase1: 0.15, fase2: 0.3 },
+      'FundingPips':      { fase1: 0.14, fase2: 0.24 },
+      'The5ers':          { fase1: 0.14, fase2: 0.24 },
+      'Audacity Capital': { fase1: 0.11, fase2: 0.25 }
+    },
+    // Adjustments ridotti nella stessa proporzione degli l8_base
+    // (con quelli del livello 3 i lotti quasi si annullerebbero)
+    adjustments: {
+      'FundingPips': { fase1: { adj1: 0.11, adj2: 0.05 }, fase2: { adj1: 0.18, adj2: 0.08 } }
+    },
+    fogliDisattivati: ['Alpha Capital']
+  },
+  [LIVELLO_3_RIDOTTO_PLUS]: {
+    nome: '$2000 Plus',
+    l8_base: {
+      'FundedNext':       { fase1: 0.17, fase2: 0.33 },
+      'FundingPips':      { fase1: 0.16, fase2: 0.27 },
+      'The5ers':          { fase1: 0.16, fase2: 0.27 },
+      'Audacity Capital': { fase1: 0.14, fase2: 0.27 },
+      'Alpha Capital':    { fase1: 0.13, fase2: 0.27 }
+    },
+    adjustments: {
+      'FundingPips':   { fase1: { adj1: 0.12, adj2: 0.06 }, fase2: { adj1: 0.21, adj2: 0.09 } },
+      'Alpha Capital': { fase1: { adj1: 0.10, adj2: 0.05 }, fase2: { adj1: 0.21, adj2: 0.09 } }
+    },
+    fogliDisattivati: []
+  }
+};
+
+// Sotto livelli del livello 3 (tutti da 25.000$): $2500 (standard), $2000 e $2000 Plus.
+const SOTTOLIVELLI_3 = [3, LIVELLO_3_RIDOTTO, LIVELLO_3_RIDOTTO_PLUS];
+const nomeSottolivello3 = (id) => (VARIANTI_LIVELLO_3[id] ? VARIANTI_LIVELLO_3[id].nome : '$2500');
+
+// Sotto livello del livello 3 assegnato a ogni cliente: 3 ($2500), LIVELLO_3_RIDOTTO ($2000)
+// oppure LIVELLO_3_RIDOTTO_PLUS ($2000 Plus). Chi non è in lista usa il $2500.
+// L'admin "1" li vede sempre tutti. Esempio: 'Giorgio': LIVELLO_3_RIDOTTO_PLUS,
+const SOTTOLIVELLO_3_UTENTI = {
+  'prova': LIVELLO_3_RIDOTTO,
+};
+
+// Corrispondenza tra le prop del foglio Real e i fogli principali (per disattivarle insieme)
+const FOGLIO_DA_PROP_REAL = {
+  fundednext: 'FundedNext', fundingpips: 'FundingPips', the5ers: 'The5ers',
+  dragon: 'Audacity Capital', alphacapital: 'Alpha Capital', fundingtraders: 'FundingTraders', fintokei: 'Fintokei'
+};
+
 const USER_LEVEL_PERMISSIONS = {
-  'FPia': [2, 3],
+  'FPia': [3],
   'AZuc': [2],
   'GCos': [3],
   'GAlberati': [1],
@@ -24,6 +81,7 @@ const USER_LEVEL_PERMISSIONS = {
   'Angelo': [3],
   'Giorgio': [3],
   '3': [3, 4],
+  'prova': [3], // sotto livello $2000 (vedi SOTTOLIVELLO_3_UTENTI)
   '1': [1, 2, 3, 4, 5]
 };
 
@@ -218,6 +276,32 @@ const TradingCalculator = () => {
   const [showLoginError, setShowLoginError] = useState(false);
   const [currentSheet, setCurrentSheet] = useState('FundedNext');
   const [livelloUtente, setLivelloUtente] = useState(1);
+  // Variante del livello 3 attiva: null oppure LIVELLO_3_RIDOTTO / LIVELLO_3_RIDOTTO_PLUS
+  const [livelloVariante, setLivelloVariante] = useState(null);
+  const varianteCorrente = livelloVariante ? VARIANTI_LIVELLO_3[livelloVariante] : null;
+  const fogliDisattivati = varianteCorrente ? varianteCorrente.fogliDisattivati : [];
+
+  // Livello mostrato a schermo: 1-5 oppure una variante del livello 3.
+  // Nei calcoli le varianti usano livelloUtente = 3, quindi tutte le regole del livello 3.
+  const livelloSelezionato = livelloVariante ?? livelloUtente;
+  const selezionaLivello = (id) => {
+    if (VARIANTI_LIVELLO_3[id]) {
+      setLivelloUtente(3);
+      setLivelloVariante(id);
+    } else {
+      setLivelloUtente(id);
+      setLivelloVariante(null);
+    }
+  };
+
+  // Con una variante del livello 3 sostituisce, negli l8_base, il valore del livello 3 con quello della variante
+  const applicaL8Base3Ridotto = (arrayL8Base, nomeFoglio, faseCorrente) => {
+    const valore = varianteCorrente ? varianteCorrente.l8_base[nomeFoglio]?.[`fase${faseCorrente}`] : undefined;
+    if (!Array.isArray(arrayL8Base) || valore === undefined) return arrayL8Base;
+    const copia = [...arrayL8Base];
+    copia[2] = valore;
+    return copia;
+  };
   const [showWelcome, setShowWelcome] = useState(false);
   const [showCalcolatorePopup, setShowCalcolatorePopup] = useState(false);
   const [propCalcolatore, setPropCalcolatore] = useState('fundednext');
@@ -318,6 +402,20 @@ const TradingCalculator = () => {
   const [profittoRisultato, setProfittoRisultato] = useState('');
   const [capitalePropRisultato, setCapitalePropRisultato] = useState('');
   const [userPermissions, setUserPermissions] = useState([]);
+  const [accessoNegato, setAccessoNegato] = useState(null); // Livello bloccato cliccato nella pagina di benvenuto
+
+  // Sotto livelli del livello 3 visibili all'utente: l'admin tutti, gli altri solo quello assegnato
+  const sottolivelli3Utente = !userPermissions.includes(3)
+    ? []
+    : (username === '1' ? SOTTOLIVELLI_3 : [SOTTOLIVELLO_3_UTENTI[username] ?? 3]);
+
+  // Il messaggio sul prossimo traguardo sparisce da solo dopo 6 secondi
+  useEffect(() => {
+    if (!accessoNegato) return;
+    const timer = setTimeout(() => setAccessoNegato(null), 6000);
+    return () => clearTimeout(timer);
+  }, [accessoNegato]);
+
   const [showInfoPopup, setShowInfoPopup] = useState(false);
   const [showFintokeiConfermaPopup, setShowFintokeiConfermaPopup] = useState(false);
   const [fintokeiConfermaMessage, setFintokeiConfermaMessage] = useState('');
@@ -347,7 +445,13 @@ const TradingCalculator = () => {
       if (prop1 === 'fintokei') setProp1('');
       if (prop2 === 'fintokei') setProp2('');
     }
-  }, [livelloUtente, currentSheet, prop1, prop2, username]);
+    // Fogli disattivati dalla variante del livello 3 (foglio principale e Fase Real)
+    if (fogliDisattivati.length > 0) {
+      if (fogliDisattivati.includes(currentSheet)) setCurrentSheet('FundedNext');
+      if (fogliDisattivati.includes(FOGLIO_DA_PROP_REAL[prop1])) setProp1('');
+      if (fogliDisattivati.includes(FOGLIO_DA_PROP_REAL[prop2])) setProp2('');
+    }
+  }, [livelloUtente, livelloVariante, currentSheet, prop1, prop2, username]);
 
   // Aggiorna prezzo approx per MasterFunders, FundingTraders e Fintokei quando cambia operazione o take profit
   useEffect(() => {
@@ -434,14 +538,16 @@ const TradingCalculator = () => {
       factor: 0.75,
       k8Calc: (prezzo) => prezzo / 30,
       l8_base: {
-        fase1: [0.18, 0.19, 0.19, 0.2, 0.21],
-        fase2: [0.31, 0.3, 0.3, 0.31, 0.3]
+        fase1: [0.18, 0.19, 0.19, 0.16, 0.21],
+        fase2: [0.31, 0.3, 0.3, 0.3, 0.3]
       },
       soglie: [250, 500, 1250, 2500, 5000],
       soglie2: [420, 840, 2100, 4200, 8400],
       adjustments: {
-        fase1: { adj1: [0.02, 0.05, 0.14, 0.3, 0.58], adj2: [0.01, 0.03, 0.07, 0.15, 0.32] },
-        fase2: { adj1: [0.04, 0.07, 0.23, 0.42, 0.88], adj2: [0.02, 0.04, 0.1, 0.22, 0.45] }
+        // Fase 1: livelli 3, 4 e 5 alzati di 0,01 (livello 4 partito dalla via di mezzo 0,27 / 0,13).
+        // Fase 2 livello 4: 0,41 e 0,21 (proporzionali ai nuovi l8_base).
+        fase1: { adj1: [0.02, 0.05, 0.15, 0.28, 0.59], adj2: [0.01, 0.03, 0.08, 0.14, 0.33] },
+        fase2: { adj1: [0.04, 0.07, 0.23, 0.41, 0.88], adj2: [0.02, 0.04, 0.1, 0.21, 0.45] }
       },
       targets: [4500, 9000, 22500, 45000, 90000],
       soglie180: [250, 500, 1250, 2500, 5000],
@@ -620,7 +726,7 @@ const TradingCalculator = () => {
       const k8 = config.k8Calc(prezzoPerLotti);
       
       // Ottieni l8_base per la fase corrente
-      const l8_base = config.l8_base[`fase${fase}`] || config.l8_base.fase1;
+      const l8_base = applicaL8Base3Ridotto(config.l8_base[`fase${fase}`] || config.l8_base.fase1, 'Audacity Capital', fase);
       const l8_base_current = l8_base[livelloUtente - 1];
       
       // Factor per Dragon
@@ -1001,9 +1107,9 @@ const TradingCalculator = () => {
       : config.factor;
     
     // Per FundingTraders usa l8_base dinamici in base alla percentuale selezionata
-    const l8_base = isFundingTraders 
+    const l8_base = isFundingTraders
       ? getFundingTradersL8Base(fundingTradersPercentage, fase)
-      : config.l8_base[`fase${fase}`];
+      : applicaL8Base3Ridotto(config.l8_base[`fase${fase}`], currentSheet, fase);
     
     // Modifica speciale per MasterFunders: factor = 0.3 se fase=2, operazione=successiva e cap.prop > capitale default × 1.02
     let finalFactor = factor;
@@ -1674,8 +1780,17 @@ const TradingCalculator = () => {
     
     // Adjustments basati su fase e foglio usando configurazione
     const adjustments = config.adjustments[`fase${fase}`];
-    const adjustments1 = adjustments.adj1;
-    const adjustments2 = adjustments.adj2;
+    let adjustments1 = adjustments.adj1;
+    let adjustments2 = adjustments.adj2;
+
+    // Livello 3 ridotto: dove previsto usa adjustments propri al posto di quelli del livello 3
+    const adjRidotto = varianteCorrente ? varianteCorrente.adjustments?.[currentSheet]?.[`fase${fase}`] : undefined;
+    if (adjRidotto) {
+      adjustments1 = [...adjustments1];
+      adjustments2 = [...adjustments2];
+      adjustments1[2] = adjRidotto.adj1;
+      adjustments2[2] = adjRidotto.adj2;
+    }
     
     // Applicazione degli aggiustamenti (The5ers salta gli adjustments e usa solo m8)
     if (!isThe5ers) {
@@ -1916,7 +2031,7 @@ const TradingCalculator = () => {
         takeProfitBrokerDollari: Math.round(takeProfitBrokerDollari * 100) / 100
       })
     });
-  }, [capitaleFungina, fase, operazione, capitaleSuProp, profittoOggi, prezzoApprox, prezzoIngresso, tipoOperazione, livelloUtente, currentSheet, hasTakeProfit, fundingTradersPercentage]);
+  }, [capitaleFungina, fase, operazione, capitaleSuProp, profittoOggi, prezzoApprox, prezzoIngresso, tipoOperazione, livelloUtente, livelloVariante, currentSheet, hasTakeProfit, fundingTradersPercentage]);
 
   // Calcoli per Calcolatore Popup
   useEffect(() => {
@@ -1933,9 +2048,11 @@ const TradingCalculator = () => {
     const lottiProp = capitale / (prezzoEurusd * 2000);
     
     // Recupera l8_base per la prop selezionata (usa fase1 e livelloUtente corrente)
-    const providerConfig = Object.values(PROVIDER_CONFIG).find(
-      config => config.key === propCalcolatore
+    const voceProvider = Object.entries(PROVIDER_CONFIG).find(
+      ([, config]) => config.key === propCalcolatore
     );
+    const providerConfig = voceProvider ? voceProvider[1] : undefined;
+    const nomeProvider = voceProvider ? voceProvider[0] : undefined;
     
     if (!providerConfig) {
       setLottiPropCalc(0);
@@ -1947,7 +2064,7 @@ const TradingCalculator = () => {
     // Per FundingTraders usa l8_base dinamici in base alla percentuale selezionata
     const l8_base = propCalcolatore === 'fundingtraders'
       ? getFundingTradersL8Base(fundingTradersPercentage, 1)[livelloUtente - 1]
-      : providerConfig.l8_base.fase1[livelloUtente - 1];
+      : applicaL8Base3Ridotto(providerConfig.l8_base.fase1, nomeProvider, 1)[livelloUtente - 1];
     
     // Calcolo Lotti Broker (Axi) = Lotti Prop × l8_base
     const lottiBroker = lottiProp * l8_base;
@@ -2019,7 +2136,7 @@ const TradingCalculator = () => {
       setTakeProfitBrokerCalc(0);
     }
     
-  }, [capitaleCalc, propCalcolatore, livelloUtente, profittoDesiderato, perditaDesiderata, prezzoIngressoPropCalc, direzioneCalc, prezzoEurusdCalc, fundingTradersPercentage]);
+  }, [capitaleCalc, propCalcolatore, livelloUtente, livelloVariante, profittoDesiderato, perditaDesiderata, prezzoIngressoPropCalc, direzioneCalc, prezzoEurusdCalc, fundingTradersPercentage]);
 
   // Calcoli per Fase Real - Stop Loss Prop 1 e 2
   useEffect(() => {
@@ -2359,7 +2476,9 @@ const TradingCalculator = () => {
       // Imposta automaticamente il livello più alto disponibile
       if (permissions.length > 0) {
         const maxLevel = Math.max(...permissions);
-        setLivelloUtente(maxLevel);
+        // Se il livello più alto è il 3, parte dal sotto livello assegnato all'utente
+        const sottolivello3 = username === '1' ? 3 : (SOTTOLIVELLO_3_UTENTI[username] ?? 3);
+        selezionaLivello(maxLevel === 3 ? sottolivello3 : maxLevel);
       }
     } else {
       setShowLoginError(true);
@@ -2388,7 +2507,7 @@ const TradingCalculator = () => {
 
   const getSheetTitle = () => {
     const livelli = ['$500', '$1000', '$2500', '$5000', '$10000'];
-    return `${currentSheet} Calculator ${livelli[livelloUtente - 1]}`;
+    return `${currentSheet} Calculator ${varianteCorrente ? varianteCorrente.nome : livelli[livelloUtente - 1]}`;
   };
 
   // Login screen
@@ -2472,31 +2591,72 @@ const TradingCalculator = () => {
                 Seleziona il tuo livello:
               </h4>
               <div className="flex flex-wrap justify-center gap-4">
-                {userPermissions.map(level => {
-                  const levelNames = ['$500', '$1000', '$2500', '$5000', '$10000'];
-                  const levelCapitals = ['5.000$', '10.000$', '25.000$', '50.000$', '100.000$'];
+                {/* Livelli autorizzati + anteprima bloccata dei livelli superiori (cliccandoli: accesso negato) */}
+                {[1, 2, 3, 4, 5]
+                  .filter(level => userPermissions.includes(level) || (userPermissions.length > 0 && level > Math.max(...userPermissions)))
+                  .map(level => {
+                  const levelNames = { 1: '$500', 2: '$1000', 3: '$2500', 4: '$5000', 5: '$10000' };
+                  const levelCapitals = { 1: '5.000$', 2: '10.000$', 3: '25.000$', 4: '50.000$', 5: '100.000$' };
+                  const autorizzato = userPermissions.includes(level);
+                  // Livello 3: mostra il sotto livello scelto (o, se non si è sul 3, quello assegnato all'utente)
+                  const idLivello = level === 3 && autorizzato
+                    ? (livelloUtente === 3 ? livelloSelezionato : sottolivelli3Utente[0])
+                    : level;
+                  const nomeLivello = level === 3 && autorizzato ? nomeSottolivello3(idLivello) : levelNames[level];
                   return (
                     <button
                       key={level}
-                      onClick={() => setLivelloUtente(level)}
+                      onClick={() => autorizzato
+                        ? selezionaLivello(idLivello)
+                        : setAccessoNegato({ livello: level, capitale: levelCapitals[level], quando: Date.now() })}
+                      title={autorizzato ? undefined : 'Il tuo prossimo traguardo'}
                       className={`px-8 py-3 rounded-2xl font-semibold transition-all duration-200 flex flex-col items-center leading-tight ${
-                        livelloUtente === level
-                          ? 'bg-blue-500 text-white shadow-xl transform scale-110'
-                          : 'bg-blue-100 text-blue-800 hover:bg-blue-200 hover:shadow-lg'
+                        !autorizzato
+                          ? 'bg-gray-100 text-gray-400 border-2 border-dashed border-gray-300 cursor-pointer hover:border-indigo-300 hover:text-indigo-400'
+                          : livelloUtente === level
+                            ? 'bg-blue-500 text-white shadow-xl transform scale-110'
+                            : 'bg-blue-100 text-blue-800 hover:bg-blue-200 hover:shadow-lg'
                       }`}
                     >
-                      <span className="text-base">{levelNames[level - 1]}</span>
-                      <span className="text-2xl sm:text-3xl font-bold mt-1">{levelCapitals[level - 1]}</span>
+                      <span className="text-base">{!autorizzato && '🔒 '}{nomeLivello}</span>
+                      <span className="text-2xl sm:text-3xl font-bold mt-1">{levelCapitals[level]}</span>
                     </button>
                   );
                 })}
               </div>
+              {/* Sotto livelli del livello 3: compaiono solo a chi ne vede più di uno (l'admin) */}
+              {livelloUtente === 3 && sottolivelli3Utente.length > 1 && (
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-xs sm:text-sm text-gray-500">Sotto livelli del livello 3:</span>
+                  {sottolivelli3Utente.map(id => (
+                    <button
+                      key={id}
+                      onClick={() => selezionaLivello(id)}
+                      className={`px-4 py-1.5 rounded-full text-sm font-semibold transition-all duration-200 ${
+                        livelloSelezionato === id
+                          ? 'bg-indigo-500 text-white shadow'
+                          : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                      }`}
+                    >
+                      {nomeSottolivello3(id)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {accessoNegato && (
+                <div className="mt-4 mx-auto max-w-md bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm rounded-lg px-4 py-3 text-center">
+                  🎯 Il livello da <span className="font-bold">{accessoNegato.capitale}</span> è il tuo prossimo traguardo!
+                  <br />
+                  Quando ti sentirai pronto a salire, scrivici e lo sbloccheremo insieme.
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-3 sm:mb-4">
               {['FundedNext', /* 'OneFunded', 'MasterFunders', */ 'FundingPips', 'The5ers', /* 'Fintokei', (nascosto: regole ancora nel codice) */ 'Audacity Capital', 'FundingTraders', 'Alpha Capital']
                 .filter(sheet => sheet !== 'Fintokei' || livelloUtente >= 3) // Nascondi Fintokei se livello < 3
                 .filter(sheet => sheet !== 'FundingTraders' || (username === '3' && livelloUtente >= 3)) // FundingTraders visibile solo all'utente '3' (e dal livello 3)
+                .filter(sheet => !fogliDisattivati.includes(sheet)) // Fogli disattivati dalla variante del livello 3 (es. Alpha con $2000)
                 .map((sheet) => {
                 const isMasterFundersDisabled = sheet === 'MasterFunders' && username !== 'GCos'; // Disponibile solo per GCos
                 const isDisabled = isMasterFundersDisabled;
@@ -2987,13 +3147,23 @@ const TradingCalculator = () => {
               </div>
               <div className="flex items-center gap-2 flex-shrink-0">
                 <select
-                  value={livelloUtente}
-                  onChange={(e) => setLivelloUtente(Number(e.target.value))}
+                  value={livelloSelezionato}
+                  onChange={(e) => selezionaLivello(Number(e.target.value))}
                   className="px-2 sm:px-3 py-1 rounded-lg bg-white text-blue-700 font-medium text-xs sm:text-sm border-0 focus:ring-2 focus:ring-blue-200"
                 >
                   {userPermissions.includes(1) && <option value={1}>$500</option>}
                   {userPermissions.includes(2) && <option value={2}>$1000</option>}
-                  {userPermissions.includes(3) && <option value={3}>$2500</option>}
+                  {(() => {
+                    // Livello 3 con i suoi sotto livelli (esclusi quelli che disattivano il foglio aperto)
+                    const sotto = sottolivelli3Utente.filter(id => !VARIANTI_LIVELLO_3[id]?.fogliDisattivati.includes(currentSheet));
+                    if (sotto.length === 0) return null;
+                    if (sotto.length === 1) return <option value={sotto[0]}>{nomeSottolivello3(sotto[0])}</option>;
+                    return (
+                      <optgroup label="Livello 3 · 25.000$">
+                        {sotto.map(id => <option key={id} value={id}>{nomeSottolivello3(id)}</option>)}
+                      </optgroup>
+                    );
+                  })()}
                   {userPermissions.includes(4) && <option value={4}>$5000</option>}
                   {userPermissions.includes(5) && <option value={5}>$10000</option>}
                 </select>
@@ -3264,7 +3434,7 @@ const TradingCalculator = () => {
                         {username === '3' && livelloUtente >= 3 && <option value="fundingtraders" disabled={prop2 === 'fundingtraders'}>Funding Traders</option>}
                         <option value="the5ers" disabled={prop2 === 'the5ers'}>The5ers</option>
                         <option value="dragon" disabled={prop2 === 'dragon'}>Audacity Capital</option>
-                        <option value="alphacapital" disabled={prop2 === 'alphacapital'}>Alpha Capital</option>
+                        {!fogliDisattivati.includes('Alpha Capital') && <option value="alphacapital" disabled={prop2 === 'alphacapital'}>Alpha Capital</option>}
                       </select>
                     </div>
                   </div>
@@ -3292,7 +3462,7 @@ const TradingCalculator = () => {
                         {username === '3' && livelloUtente >= 3 && <option value="fundingtraders" disabled={prop1 === 'fundingtraders'}>Funding Traders</option>}
                         <option value="the5ers" disabled={prop1 === 'the5ers'}>The5ers</option>
                         <option value="dragon" disabled={prop1 === 'dragon'}>Audacity Capital</option>
-                        <option value="alphacapital" disabled={prop1 === 'alphacapital'}>Alpha Capital</option>
+                        {!fogliDisattivati.includes('Alpha Capital') && <option value="alphacapital" disabled={prop1 === 'alphacapital'}>Alpha Capital</option>}
                       </select>
                     </div>
                   </div>
