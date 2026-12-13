@@ -73,6 +73,7 @@ const PROP_WEIGHTS = {
   'onefunded': 1.0,
   'fundingpips': 1.0,
   'fintokei': 1.0,
+  'alphacapital': 1.0,
   'dragon': 1.0
 };
 
@@ -95,6 +96,7 @@ const SOGLIA_MIN = {
   'fundednext': [4602, 9204, 23010, 46020, 92040],
   'onefunded': [4602, 9204, 23010, 46020, 92040],
   'fundingpips': [4502, 9004, 22508, 45020, 90040],
+  'alphacapital': [4502, 9004, 22508, 45020, 90040], // Fase Real: per ora come FundingPips
   'fintokei': [4502, 9004, 18006, 45020, 90040],
   'dragon': {
     fase1: [4252, 8504, 21260, 42520, 85040],
@@ -109,6 +111,7 @@ const PERDITA_MAX = {
   'fundednext': [160, 320, 800, 1600, 3200],
   'onefunded': [160, 320, 800, 1600, 3200],
   'fundingpips': [130, 260, 650, 1300, 2600],
+  'alphacapital': [130, 260, 650, 1300, 2600], // Fase Real: per ora come FundingPips
   'fintokei': [130, 260, 520, 1300, 2600],
   'dragon': [250, 500, 1250, 2500, 5000]
 };
@@ -147,6 +150,10 @@ const SPREAD_CONSTANTS = {
     eurusd: 4
   },
   fundingpips: {
+    oro: 30,
+    eurusd: 1
+  },
+  alphacapital: { // usato dal foglio Real, per ora come FundingPips
     oro: 30,
     eurusd: 1
   },
@@ -232,7 +239,47 @@ const TradingCalculator = () => {
   const [capitaleSuProp, setCapitaleSuProp] = useState(5000);
   const [profittoOggi, setProfittoOggi] = useState(0);
   const [prezzoApprox, setPrezzoApprox] = useState(5000);
+  const [prezzoOroLive, setPrezzoOroLive] = useState(null); // Prezzo XAU/USD in tempo reale
+  const [prezzoOroStato, setPrezzoOroStato] = useState(''); // Es. "live 22:14" oppure "live non disponibile"
   const [prezzoIngresso, setPrezzoIngresso] = useState('');
+
+  // Prezzo XAU/USD in tempo reale: prima dal nostro server (/api/xauusd, con cache),
+  // se non risponde direttamente da xaus.com. Se fallisce tutto resta il valore attuale.
+  const caricaPrezzoOro = async () => {
+    const fonti = [
+      { url: '/api/xauusd', estrai: (dati) => dati?.prezzo },
+      { url: 'https://xaus.com/api/v1/spot?compact=1', estrai: (dati) => dati?.spot_usd_oz },
+    ];
+    for (const fonte of fonti) {
+      try {
+        const risposta = await fetch(fonte.url, { cache: 'no-store' });
+        if (!risposta.ok) continue;
+        const prezzo = Number(fonte.estrai(await risposta.json()));
+        if (Number.isFinite(prezzo) && prezzo > 500 && prezzo < 50000) {
+          const arrotondato = Math.round(prezzo * 100) / 100;
+          setPrezzoOroLive(arrotondato);
+          setPrezzoOroStato('live ' + new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }));
+          return arrotondato;
+        }
+      } catch (errore) {
+        // prova la fonte successiva
+      }
+    }
+    setPrezzoOroStato('live non disponibile');
+    return null;
+  };
+
+  // Carica il prezzo dell'oro all'apertura della pagina
+  useEffect(() => {
+    caricaPrezzoOro();
+  }, []);
+
+  // Quando arriva un nuovo prezzo live lo mette in "Prezzo approx",
+  // ma solo se la casella contiene un prezzo dell'oro (non tocca l'EURUSD, che vale circa 1.1)
+  useEffect(() => {
+    if (prezzoOroLive === null) return;
+    setPrezzoApprox(prev => (prev > 100 ? prezzoOroLive : prev));
+  }, [prezzoOroLive]);
   const [tipoOperazione, setTipoOperazione] = useState('BUY');
   const [hasTakeProfit, setHasTakeProfit] = useState(false);
   const [fundingTradersPair, setFundingTradersPair] = useState('XAUUSD'); // Nuovo stato per la coppia di FundingTraders
@@ -305,18 +352,18 @@ const TradingCalculator = () => {
       if (operazione === 2 && capitaleSuProp < capitaleDefault) {
         setPrezzoApprox(1.10000);
       } else {
-        setPrezzoApprox(5000);
+        setPrezzoApprox(prezzoOroLive ?? 5000);
       }
     } else if (currentSheet === 'FundingTraders') {
       if (operazione === 2) {
         setPrezzoApprox(1.10000);
       } else {
         // In operazione 1, usa sempre XAUUSD
-        setPrezzoApprox(5000);
+        setPrezzoApprox(prezzoOroLive ?? 5000);
       }
     } else if (currentSheet === 'The5ers') {
       // The5ers usa solo XAUUSD
-      setPrezzoApprox(5000);
+      setPrezzoApprox(prezzoOroLive ?? 5000);
     }
     // Reset prezzo ingresso quando cambia operazione per tutti i fogli
     setPrezzoIngresso('');
@@ -2017,13 +2064,13 @@ const TradingCalculator = () => {
     const diff2 = cap2 - sogliaMin2;
     
     // LOGICA PER SL1
-    if (prop1 === 'masterfunders' || prop1 === 'fundingpips' || prop1 === 'fundednext' || prop1 === 'onefunded' || prop1 === 'fintokei' || prop1 === 'fundingtraders') {
+    if (prop1 === 'masterfunders' || prop1 === 'fundingpips' || prop1 === 'fundednext' || prop1 === 'onefunded' || prop1 === 'fintokei' || prop1 === 'fundingtraders' || prop1 === 'alphacapital') {
       // FundedNext usa sempre 120
       // FundingPips usa 120 per livelli 1-3, 80 per livelli 4-5
       // FundingTraders per utente "3": baseValue = 40
       // Altre prop usano sempre 80
       const baseValue = prop1 === 'fundednext' ? 120 : 
-                        (prop1 === 'fundingpips' && livelloUtente <= 3) ? 120 : 
+                        ((prop1 === 'fundingpips' || prop1 === 'alphacapital') && livelloUtente <= 3) ? 120 :
                         (prop1 === 'fundingtraders' && username === '3') ? 40 : 80;
       // sl1 = min(baseValue × moltiplicatore × pesoProp1, diff1)
       sl1 = Math.min(baseValue * moltiplicatore * pesoProp1, diff1);
@@ -2053,13 +2100,13 @@ const TradingCalculator = () => {
     // diff1 e diff2 già dichiarati sopra
     
     // LOGICA PER SL2
-    if (prop2 === 'masterfunders' || prop2 === 'fundingpips' || prop2 === 'fundednext' || prop2 === 'onefunded' || prop2 === 'fintokei' || prop2 === 'fundingtraders') {
+    if (prop2 === 'masterfunders' || prop2 === 'fundingpips' || prop2 === 'fundednext' || prop2 === 'onefunded' || prop2 === 'fintokei' || prop2 === 'fundingtraders' || prop2 === 'alphacapital') {
       // FundedNext usa sempre 120
       // FundingPips usa 120 per livelli 1-3, 80 per livelli 4-5
       // FundingTraders per utente "3": baseValue = 40
       // Altre prop usano sempre 80
       const baseValue = prop2 === 'fundednext' ? 120 : 
-                        (prop2 === 'fundingpips' && livelloUtente <= 3) ? 120 : 
+                        ((prop2 === 'fundingpips' || prop2 === 'alphacapital') && livelloUtente <= 3) ? 120 :
                         (prop2 === 'fundingtraders' && username === '3') ? 40 : 80;
       // sl2 = min(baseValue × moltiplicatore × pesoProp2, diff2)
       sl2 = Math.min(baseValue * moltiplicatore * pesoProp2, diff2);
@@ -2087,7 +2134,7 @@ const TradingCalculator = () => {
     // REGOLA SPECIALE PER ONEFUNDED - Stop loss prop opposta = 140 × moltiplicatore
     // Solo se la prop opposta NON ha già una restrizione
     if (prop1 === 'onefunded' || prop2 === 'onefunded') {
-      const propsConRestrizioni = ['masterfunders', 'fundingpips', 'fundednext', 'onefunded', 'fintokei', 'fundingtraders'];
+      const propsConRestrizioni = ['masterfunders', 'fundingpips', 'fundednext', 'onefunded', 'fintokei', 'fundingtraders', 'alphacapital'];
       
       if (prop1 === 'onefunded') {
         // OneFunded è prop1, controlla se prop2 NON ha restrizioni
@@ -2322,7 +2369,8 @@ const TradingCalculator = () => {
     setFase(1);
     setOperazione(1);
     setProfittoOggi(0);
-    setPrezzoApprox(5000);
+    setPrezzoApprox(prezzoOroLive ?? 5000);
+    caricaPrezzoOro(); // Aggiorna il prezzo dell'oro ogni volta che si apre o resetta un foglio
     setPrezzoIngresso('');
     setTipoOperazione('BUY');
     setHasTakeProfit(false);
@@ -2418,17 +2466,19 @@ const TradingCalculator = () => {
               <div className="flex flex-wrap justify-center gap-4">
                 {userPermissions.map(level => {
                   const levelNames = ['$500', '$1000', '$2500', '$5000', '$10000'];
+                  const levelCapitals = ['5.000$', '10.000$', '25.000$', '50.000$', '100.000$'];
                   return (
                     <button
                       key={level}
                       onClick={() => setLivelloUtente(level)}
-                      className={`px-8 py-4 rounded-full text-base font-semibold transition-all duration-200 ${
+                      className={`px-8 py-3 rounded-2xl font-semibold transition-all duration-200 flex flex-col items-center leading-tight ${
                         livelloUtente === level
                           ? 'bg-blue-500 text-white shadow-xl transform scale-110'
                           : 'bg-blue-100 text-blue-800 hover:bg-blue-200 hover:shadow-lg'
                       }`}
                     >
-                      {levelNames[level - 1]}
+                      <span className="text-base">{levelNames[level - 1]}</span>
+                      <span className="text-2xl sm:text-3xl font-bold mt-1">{levelCapitals[level - 1]}</span>
                     </button>
                   );
                 })}
@@ -2436,9 +2486,9 @@ const TradingCalculator = () => {
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-3 sm:mb-4">
-              {['FundedNext', /* 'OneFunded', 'MasterFunders', */ 'FundingPips', 'The5ers', 'Fintokei', 'Audacity Capital', 'FundingTraders', 'Alpha Capital']
+              {['FundedNext', /* 'OneFunded', 'MasterFunders', */ 'FundingPips', 'The5ers', /* 'Fintokei', (nascosto: regole ancora nel codice) */ 'Audacity Capital', 'FundingTraders', 'Alpha Capital']
                 .filter(sheet => sheet !== 'Fintokei' || livelloUtente >= 3) // Nascondi Fintokei se livello < 3
-                .filter(sheet => sheet !== 'FundingTraders' || livelloUtente >= 3) // Nascondi FundingTraders se livello < 3
+                .filter(sheet => sheet !== 'FundingTraders' || (username === '3' && livelloUtente >= 3)) // FundingTraders visibile solo all'utente '3' (e dal livello 3)
                 .map((sheet) => {
                 const isMasterFundersDisabled = sheet === 'MasterFunders' && username !== 'GCos'; // Disponibile solo per GCos
                 const isDisabled = isMasterFundersDisabled;
@@ -2547,7 +2597,7 @@ const TradingCalculator = () => {
                     {/* <option value="onefunded" className="text-gray-900">One Funded</option> */}
                     <option value="fundingpips" className="text-gray-900">Funding Pips</option>
                     <option value="the5ers" className="text-gray-900">The5ers</option>
-                    <option value="fintokei" className="text-gray-900">Fintokei</option>
+                    {/* <option value="fintokei" className="text-gray-900">Fintokei</option> */}
                     <option value="dragon" className="text-gray-900">Audacity Capital</option>
                   </select>
                   
@@ -2734,7 +2784,7 @@ const TradingCalculator = () => {
                   {/* <option value="onefunded" className="text-gray-900">One Funded</option> */}
                   <option value="fundingpips" className="text-gray-900">Funding Pips</option>
                   <option value="the5ers" className="text-gray-900">The5ers</option>
-                  <option value="fintokei" className="text-gray-900">Fintokei</option>
+                  {/* <option value="fintokei" className="text-gray-900">Fintokei</option> */}
                   <option value="dragon" className="text-gray-900">Audacity Capital</option>
                 </select>
                 
@@ -3033,7 +3083,20 @@ const TradingCalculator = () => {
                     <input type="number" value={capitaleSuProp} onChange={(e) => setCapitaleSuProp(Number(e.target.value))} className="w-full px-2 py-1 text-sm border rounded" />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Prezzo Approx</label>
+                    <div className="flex items-center justify-between gap-1 mb-1">
+                      <label className="text-xs font-medium text-gray-600">Prezzo Approx</label>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const prezzo = await caricaPrezzoOro();
+                          if (prezzo !== null) setPrezzoApprox(prev => (prev > 100 ? prezzo : prev));
+                        }}
+                        className="text-[10px] text-blue-600 hover:underline whitespace-nowrap"
+                        title="Aggiorna il prezzo XAU/USD in tempo reale"
+                      >
+                        ↻ {prezzoOroStato}
+                      </button>
+                    </div>
                     <input type="number" step="0.1" value={prezzoApprox} onChange={(e) => setPrezzoApprox(Number(e.target.value))} className="w-full px-2 py-1 text-sm border rounded" />
                   </div>
                   {operazione === 2 && (
@@ -3183,13 +3246,14 @@ const TradingCalculator = () => {
                       >
                         <option value="">Seleziona...</option>
                         {/* <option value="masterfunders" disabled={prop2 === 'masterfunders'}>Master Funders</option> */}
-                        {livelloUtente >= 3 && <option value="fintokei" disabled={prop2 === 'fintokei'}>Fintokei</option>}
+                        {/* {livelloUtente >= 3 && <option value="fintokei" disabled={prop2 === 'fintokei'}>Fintokei</option>} */}
                         <option value="fundednext" disabled={prop2 === 'fundednext'}>Funded Next</option>
                         {/* <option value="onefunded" disabled={prop2 === 'onefunded'}>One Funded</option> */}
                         <option value="fundingpips" disabled={prop2 === 'fundingpips'}>Funding Pips</option>
-                        {livelloUtente >= 3 && <option value="fundingtraders" disabled={prop2 === 'fundingtraders'}>Funding Traders</option>}
+                        {username === '3' && livelloUtente >= 3 && <option value="fundingtraders" disabled={prop2 === 'fundingtraders'}>Funding Traders</option>}
                         <option value="the5ers" disabled={prop2 === 'the5ers'}>The5ers</option>
                         <option value="dragon" disabled={prop2 === 'dragon'}>Audacity Capital</option>
+                        <option value="alphacapital" disabled={prop2 === 'alphacapital'}>Alpha Capital</option>
                       </select>
                     </div>
                   </div>
@@ -3210,13 +3274,14 @@ const TradingCalculator = () => {
                       >
                         <option value="">Seleziona...</option>
                         {/* <option value="masterfunders" disabled={prop1 === 'masterfunders'}>Master Funders</option> */}
-                        {livelloUtente >= 3 && <option value="fintokei" disabled={prop1 === 'fintokei'}>Fintokei</option>}
+                        {/* {livelloUtente >= 3 && <option value="fintokei" disabled={prop1 === 'fintokei'}>Fintokei</option>} */}
                         <option value="fundednext" disabled={prop1 === 'fundednext'}>Funded Next</option>
                         {/* <option value="onefunded" disabled={prop1 === 'onefunded'}>One Funded</option> */}
                         <option value="fundingpips" disabled={prop1 === 'fundingpips'}>Funding Pips</option>
-                        {livelloUtente >= 3 && <option value="fundingtraders" disabled={prop1 === 'fundingtraders'}>Funding Traders</option>}
+                        {username === '3' && livelloUtente >= 3 && <option value="fundingtraders" disabled={prop1 === 'fundingtraders'}>Funding Traders</option>}
                         <option value="the5ers" disabled={prop1 === 'the5ers'}>The5ers</option>
                         <option value="dragon" disabled={prop1 === 'dragon'}>Audacity Capital</option>
+                        <option value="alphacapital" disabled={prop1 === 'alphacapital'}>Alpha Capital</option>
                       </select>
                     </div>
                   </div>
@@ -3337,7 +3402,8 @@ const TradingCalculator = () => {
                               'fundingpips': 'Funding Pips',
                               'fundingtraders': 'Funding Traders',
                               'the5ers': 'The5ers',
-                              'dragon': 'Audacity Capital'
+                              'dragon': 'Audacity Capital',
+                              'alphacapital': 'Alpha Capital'
                             };
                             
                             return nomiProp[propPrincipale] || '';
