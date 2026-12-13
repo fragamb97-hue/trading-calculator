@@ -3287,13 +3287,13 @@ const TradingCalculator = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Operazione</label>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Operazione Giornaliera</label>
                     <select 
                       value={operazione} 
                       className="w-full px-2 py-1 text-sm border rounded"
                     >
                       <option value={1}>Prima</option>
-                      <option value={2}>Successiva</option>
+                      <option value={2}>Seconda</option>
                     </select>
                   </div>
                   <div>
