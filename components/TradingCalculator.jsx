@@ -89,6 +89,10 @@ const getCapitalTiers = (sheet) => {
 };
 
 
+// Maggiorazione usata SOLO nella formula dei lotti: k8 si calcola con (prezzo XAUUSD + 50).
+// Il riquadro "Prezzo Approx" continua a mostrare il prezzo vero.
+const MAGGIORAZIONE_PREZZO_LOTTI = 50;
+
 const SOGLIA_MIN = {
   'fundingtraders': [4502, 9004, 22510, 45020, 90040],
   'the5ers': [4502, 9004, 22510, 45020, 90040],
@@ -604,12 +608,16 @@ const TradingCalculator = () => {
 
   // Calcoli principali ottimizzati
   useEffect(() => {
+    // Prezzo usato nella formula dei lotti: prezzo XAUUSD + 50.
+    // L'EURUSD (circa 1.1) resta com'è.
+    const prezzoPerLotti = prezzoApprox > 100 ? prezzoApprox + MAGGIORAZIONE_PREZZO_LOTTI : prezzoApprox;
+
     // Audacity Capital: usa la stessa formula completa degli altri fogli
     if (currentSheet === 'Audacity Capital') {
       const config = PROVIDER_CONFIG['Audacity Capital'];
       
       // Calcolo k8 per Audacity Capital
-      const k8 = config.k8Calc(prezzoApprox);
+      const k8 = config.k8Calc(prezzoPerLotti);
       
       // Ottieni l8_base per la fase corrente
       const l8_base = config.l8_base[`fase${fase}`] || config.l8_base.fase1;
@@ -971,20 +979,20 @@ const TradingCalculator = () => {
     // Calcolo k8 usando la configurazione
     let k8;
     if (config.key === 'masterfunders') {
-      k8 = config.k8Calc(prezzoApprox, operazione, capitaleSuProp, livelloUtente);
+      k8 = config.k8Calc(prezzoPerLotti, operazione, capitaleSuProp, livelloUtente);
     } else if (config.key === 'fundingtraders') {
       // k8 per FundingTraders
       if (operazione === 2) {
-        k8 = prezzoApprox * 20; // Operazione successiva (EURUSD): prezzo × 20
+        k8 = prezzoPerLotti * 20; // Operazione successiva (EURUSD): prezzo × 20
       } else {
-        k8 = config.k8Calc(prezzoApprox); // Operazione prima (XAUUSD): usa config (prezzo / 20)
+        k8 = config.k8Calc(prezzoPerLotti); // Operazione prima (XAUUSD): usa config (prezzo / 20)
       }
     } else if (config.key === 'fintokei') {
-      k8 = config.k8Calc(prezzoApprox);
+      k8 = config.k8Calc(prezzoPerLotti);
     } else if (config.key === 'the5ers') {
-      k8 = config.k8Calc(prezzoApprox, livelloUtente, operazione, hasTakeProfit);
+      k8 = config.k8Calc(prezzoPerLotti, livelloUtente, operazione, hasTakeProfit);
     } else {
-      k8 = config.k8Calc(prezzoApprox);
+      k8 = config.k8Calc(prezzoPerLotti);
     }
     
     // Factor - per OneFunded dipende dalla fase
@@ -3084,18 +3092,21 @@ const TradingCalculator = () => {
                   </div>
                   <div>
                     <div className="flex items-center justify-between gap-1 mb-1">
-                      <label className="text-xs font-medium text-gray-600">Prezzo Approx</label>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const prezzo = await caricaPrezzoOro();
-                          if (prezzo !== null) setPrezzoApprox(prev => (prev > 100 ? prezzo : prev));
-                        }}
-                        className="text-[10px] text-blue-600 hover:underline whitespace-nowrap"
-                        title="Aggiorna il prezzo XAU/USD in tempo reale"
-                      >
-                        ↻ {prezzoOroStato}
-                      </button>
+                      {/* Etichetta: EURUSD quando la casella contiene l'EURUSD (circa 1.1), altrimenti XAUUSD */}
+                      <label className="text-xs font-medium text-gray-600">{prezzoApprox > 100 ? 'Valore XAUUSD' : 'Valore EURUSD'}</label>
+                      {prezzoApprox > 100 && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const prezzo = await caricaPrezzoOro();
+                            if (prezzo !== null) setPrezzoApprox(prev => (prev > 100 ? prezzo : prev));
+                          }}
+                          className="text-[10px] text-blue-600 hover:underline whitespace-nowrap"
+                          title="Aggiorna il prezzo XAU/USD in tempo reale"
+                        >
+                          ↻ {prezzoOroStato}
+                        </button>
+                      )}
                     </div>
                     <input type="number" step="0.1" value={prezzoApprox} onChange={(e) => setPrezzoApprox(Number(e.target.value))} className="w-full px-2 py-1 text-sm border rounded" />
                   </div>
