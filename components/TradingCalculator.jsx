@@ -2569,18 +2569,21 @@ const TradingCalculator = () => {
               <div className="flex-1"></div>
               <h2 className="text-2xl sm:text-3xl font-bold text-white text-center flex-1">Benvenuto!</h2>
               <div className="flex-1 flex justify-end">
-                <button
-                  onClick={() => setShowCalcolatorePopup(true)}
-                  className="bg-white/20 hover:bg-white/30 transition-all duration-200 rounded-lg p-2 sm:p-3 backdrop-blur-sm"
-                  title="Apri Calcolatore"
-                >
-                  <div className="grid grid-cols-2 gap-0.5 text-white font-bold text-base sm:text-lg">
-                    <span>+</span>
-                    <span>−</span>
-                    <span>×</span>
-                    <span>÷</span>
-                  </div>
-                </button>
+                {/* Pulsante Calcolatore: visibile solo all'admin "1" */}
+                {username === '1' && (
+                  <button
+                    onClick={() => setShowCalcolatorePopup(true)}
+                    className="bg-white/20 hover:bg-white/30 transition-all duration-200 rounded-lg p-2 sm:p-3 backdrop-blur-sm"
+                    title="Apri Calcolatore"
+                  >
+                    <div className="grid grid-cols-2 gap-0.5 text-white font-bold text-base sm:text-lg">
+                      <span>+</span>
+                      <span>−</span>
+                      <span>×</span>
+                      <span>÷</span>
+                    </div>
+                  </button>
+                )}
               </div>
             </div>
           </div>
