@@ -303,6 +303,32 @@ const TradingCalculator = () => {
     return copia;
   };
   const [showWelcome, setShowWelcome] = useState(false);
+  const [mostraAggiornamento, setMostraAggiornamento] = useState(false); // Avviso "Versione aggiornata"
+
+  // Avviso "Versione aggiornata": ogni pubblicazione su Vercel crea una nuova build (buildId di Next.js).
+  // Dopo il login confronta la build attuale con l'ultima vista da questo utente su questo dispositivo:
+  // se è cambiata mostra l'avviso una sola volta. Al primo accesso in assoluto non mostra nulla.
+  useEffect(() => {
+    if (!isLoggedIn || !username) return;
+    try {
+      const versione = window.__NEXT_DATA__ && window.__NEXT_DATA__.buildId;
+      if (!versione || versione === 'development') return;
+      const chiave = `versioneVista_${username}`;
+      const vista = window.localStorage.getItem(chiave);
+      if (vista && vista !== versione) setMostraAggiornamento(true);
+      window.localStorage.setItem(chiave, versione);
+    } catch (errore) {
+      // Memoria del browser non disponibile: nessun avviso
+    }
+  }, [isLoggedIn, username]);
+
+  // L'avviso sparisce da solo dopo 10 secondi
+  useEffect(() => {
+    if (!mostraAggiornamento) return;
+    const timer = setTimeout(() => setMostraAggiornamento(false), 10000);
+    return () => clearTimeout(timer);
+  }, [mostraAggiornamento]);
+
   const [showCalcolatorePopup, setShowCalcolatorePopup] = useState(false);
   const [propCalcolatore, setPropCalcolatore] = useState('fundednext');
   const [capitaleCalc, setCapitaleCalc] = useState('');
@@ -2589,6 +2615,17 @@ const TradingCalculator = () => {
           </div>
           
           <div className="p-2 sm:p-8">
+            {mostraAggiornamento && (
+              <div className="mb-4 flex items-center justify-between gap-3 bg-green-50 border border-green-200 text-green-800 rounded-lg px-4 py-3">
+                <span className="text-sm sm:text-base font-semibold">✨ Versione aggiornata</span>
+                <button
+                  onClick={() => setMostraAggiornamento(false)}
+                  className="text-xs sm:text-sm font-semibold text-green-700 hover:text-green-900 px-2 py-1 rounded hover:bg-green-100"
+                >
+                  OK
+                </button>
+              </div>
+            )}
             <div className="bg-gray-50 rounded-lg p-2 sm:p-8 mb-4 sm:mb-10">
               <h4 className="font-bold text-gray-800 mb-3 sm:mb-6 flex items-center justify-center text-base sm:text-lg">
                 Seleziona il tuo livello:
