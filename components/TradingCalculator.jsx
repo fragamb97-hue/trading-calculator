@@ -1,19 +1,8 @@
 import React, { useState, useEffect } from 'react';
 
-// UTENTI - Configurazione inline
-const DEFAULT_CREDENTIALS = {
-  'FPia': '500',
-  'AZuc': '1000',
-  'GCos': '1000',
-  'GAlberati': '500',
-  'Nick': '2500',
-  'Rini': '2500',
-  'Angelo': '2500',
-  'Giorgio': '2500',
-  '3': '2500',
-  'prova': '1',
-  '1': '1'
-};
+// UTENTI: username, password, livelli e sotto livelli ora stanno in lib/utenti.js
+// (li legge solo il server, così non sono più visibili nel browser).
+// Gli utenti registrati dal sito stanno nel database e si gestiscono dal pannello admin (/admin).
 
 // Livelli intermedi da 25.000$ (varianti del livello 3). Nei permessi si indicano con queste costanti.
 // Nei calcoli valgono in tutto come il livello 3, tranne: l8_base, adjustments (dove indicati) e fogli disattivati.
@@ -57,13 +46,7 @@ const VARIANTI_LIVELLO_3 = {
 // Sotto livelli del livello 3 (tutti da 25.000$): $2500 (standard), $2000 e $2000 Plus.
 const SOTTOLIVELLI_3 = [3, LIVELLO_3_RIDOTTO, LIVELLO_3_RIDOTTO_PLUS];
 const nomeSottolivello3 = (id) => (VARIANTI_LIVELLO_3[id] ? VARIANTI_LIVELLO_3[id].nome : '$2500');
-
-// Sotto livello del livello 3 assegnato a ogni cliente: 3 ($2500), LIVELLO_3_RIDOTTO ($2000)
-// oppure LIVELLO_3_RIDOTTO_PLUS ($2000 Plus). Chi non è in lista usa il $2500.
-// L'admin "1" li vede sempre tutti. Esempio: 'Giorgio': LIVELLO_3_RIDOTTO_PLUS,
-const SOTTOLIVELLO_3_UTENTI = {
-  'prova': LIVELLO_3_RIDOTTO,
-};
+// Il sotto livello assegnato a ogni cliente arriva dal server al momento del login (vedi lib/utenti.js e il pannello admin)
 
 // Corrispondenza tra le prop del foglio Real e i fogli principali (per disattivarle insieme)
 const FOGLIO_DA_PROP_REAL = {
@@ -71,19 +54,16 @@ const FOGLIO_DA_PROP_REAL = {
   dragon: 'Audacity Capital', alphacapital: 'Alpha Capital', fundingtraders: 'FundingTraders', fintokei: 'Fintokei'
 };
 
-const USER_LEVEL_PERMISSIONS = {
-  'FPia': [3],
-  'AZuc': [2],
-  'GCos': [3],
-  'GAlberati': [1],
-  'Nick': [3, 4],
-  'Rini': [3],
-  'Angelo': [3],
-  'Giorgio': [3],
-  '3': [3, 4],
-  'prova': [3], // sotto livello $2000 (vedi SOTTOLIVELLO_3_UTENTI)
-  '1': [1, 2, 3, 4, 5]
+// Testi dei messaggi di accesso (il motivo arriva da /api/login)
+const MESSAGGI_ACCESSO = {
+  credenziali: { tipo: 'errore', testo: 'Username o password errati' },
+  in_attesa: { tipo: 'info', testo: 'La tua richiesta è in attesa di approvazione: ti scriveremo appena il tuo account sarà attivo.' },
+  bloccato: { tipo: 'info', testo: 'Il tuo accesso è in pausa. Scrivici e lo riattiviamo insieme.' },
+  rifiutata: { tipo: 'info', testo: 'La tua richiesta non è stata approvata. Per informazioni scrivici.' },
+  troppi_tentativi: { tipo: 'errore', testo: 'Troppi tentativi: riprova tra qualche minuto.' },
+  servizio: { tipo: 'errore', testo: 'Servizio momentaneamente non disponibile, riprova tra poco.' }
 };
+const formattaDataItaliana = (data) => (data ? data.split('-').reverse().join('/') : '');
 
 // 5ers Real (solo Angelo): valori fissi
 const REAL_5ERS = {
@@ -274,6 +254,12 @@ const TradingCalculator = () => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showLoginError, setShowLoginError] = useState(false);
+  const [avvisoLogin, setAvvisoLogin] = useState(null); // { tipo: 'errore' | 'info', testo }
+  const [loginInCorso, setLoginInCorso] = useState(false);
+  // Dati dell'account arrivati dal server al login: stato (attivo / uscita) e abbonamento
+  const [account, setAccount] = useState({ stato: 'attivo', pagatoFinoAl: null, giorniRimasti: null, giorniCongelati: null });
+  const [sottolivello3Assegnato, setSottolivello3Assegnato] = useState(3);
+  const inUscita = account.stato === 'uscita'; // modalità uscita: si usano solo i fogli con "Real" nel nome
   const [currentSheet, setCurrentSheet] = useState('FundedNext');
   const [livelloUtente, setLivelloUtente] = useState(1);
   // Variante del livello 3 attiva: null oppure LIVELLO_3_RIDOTTO / LIVELLO_3_RIDOTTO_PLUS
@@ -433,7 +419,7 @@ const TradingCalculator = () => {
   // Sotto livelli del livello 3 visibili all'utente: l'admin tutti, gli altri solo quello assegnato
   const sottolivelli3Utente = !userPermissions.includes(3)
     ? []
-    : (username === '1' ? SOTTOLIVELLI_3 : [SOTTOLIVELLO_3_UTENTI[username] ?? 3]);
+    : (username === '1' ? SOTTOLIVELLI_3 : [sottolivello3Assegnato]);
 
   // Il messaggio sul prossimo traguardo sparisce da solo dopo 6 secondi
   useEffect(() => {
@@ -477,7 +463,9 @@ const TradingCalculator = () => {
       if (fogliDisattivati.includes(FOGLIO_DA_PROP_REAL[prop1])) setProp1('');
       if (fogliDisattivati.includes(FOGLIO_DA_PROP_REAL[prop2])) setProp2('');
     }
-  }, [livelloUtente, livelloVariante, currentSheet, prop1, prop2, username]);
+    // Modalità uscita: solo i fogli con "Real" nel nome
+    if (inUscita && !currentSheet.includes('Real')) setCurrentSheet('Fase Real');
+  }, [livelloUtente, livelloVariante, currentSheet, prop1, prop2, username, inUscita]);
 
   // Aggiorna prezzo approx per MasterFunders, FundingTraders e Fintokei quando cambia operazione o take profit
   useEffect(() => {
@@ -2492,23 +2480,64 @@ const TradingCalculator = () => {
   }, [prop1, prop2, capitale1, capitale2, livelloUtente, currentSheet, prezzoIngressoReal, direzioneReal, dimezzaRischio]); // DIMEZZA RISCHIO: aggiunta dipendenza
 
   // Handlers
-  const handleLogin = () => {
-    if (DEFAULT_CREDENTIALS[username] && DEFAULT_CREDENTIALS[username] === password) {
+  // Errori (es. password sbagliata): riquadro rosso in alto per 3 secondi.
+  // Avvisi (es. richiesta in attesa, accesso in pausa): restano sotto il pulsante.
+  const mostraAvvisoLogin = (motivo) => {
+    const avviso = MESSAGGI_ACCESSO[motivo] || MESSAGGI_ACCESSO.servizio;
+    setAvvisoLogin(avviso);
+    if (avviso.tipo === 'errore') {
+      setShowLoginError(true);
+      setTimeout(() => setShowLoginError(false), 3000);
+    }
+  };
+
+  // Login: username e password li controlla il server (/api/login)
+  const handleLogin = async () => {
+    if (loginInCorso) return;
+    setLoginInCorso(true);
+    setAvvisoLogin(null);
+    try {
+      const risposta = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const esito = await risposta.json().catch(() => ({}));
+      if (!risposta.ok || !esito.ok || !esito.utente) {
+        mostraAvvisoLogin(esito.motivo);
+        return;
+      }
+      const utente = esito.utente;
+      // Sessione del pannello admin (solo per l'admin "1")
+      if (esito.token) {
+        try { window.localStorage.setItem('tokenAdmin', esito.token); } catch (errore) { /* memoria non disponibile */ }
+      }
+      setUsername(utente.username); // scritto come nel sistema (es. "Angelo" anche se digitato "angelo")
+      setAccount({
+        stato: utente.stato || 'attivo',
+        pagatoFinoAl: utente.pagatoFinoAl ?? null,
+        giorniRimasti: utente.giorniRimasti ?? null,
+        giorniCongelati: utente.giorniCongelati ?? null
+      });
+      setSottolivello3Assegnato(utente.sottolivello3 ?? 3);
       setIsLoggedIn(true);
       setShowWelcome(true); // Mostra pagina intermedia
       setShowLoginError(false);
-      const permissions = USER_LEVEL_PERMISSIONS[username] || [];
+      const permissions = Array.isArray(utente.livelli) ? utente.livelli : [];
       setUserPermissions(permissions);
       // Imposta automaticamente il livello più alto disponibile
       if (permissions.length > 0) {
         const maxLevel = Math.max(...permissions);
         // Se il livello più alto è il 3, parte dal sotto livello assegnato all'utente
-        const sottolivello3 = username === '1' ? 3 : (SOTTOLIVELLO_3_UTENTI[username] ?? 3);
+        const sottolivello3 = utente.username === '1' ? 3 : (utente.sottolivello3 ?? 3);
         selezionaLivello(maxLevel === 3 ? sottolivello3 : maxLevel);
       }
-    } else {
+    } catch (errore) {
+      setAvvisoLogin({ tipo: 'errore', testo: 'Connessione non riuscita, riprova.' });
       setShowLoginError(true);
       setTimeout(() => setShowLoginError(false), 3000);
+    } finally {
+      setLoginInCorso(false);
     }
   };
 
@@ -2562,10 +2591,20 @@ const TradingCalculator = () => {
             />
             <button
               onClick={handleLogin}
-              className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-lg font-medium hover:from-blue-700 hover:to-indigo-700"
+              disabled={loginInCorso}
+              className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-lg font-medium hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60"
             >
-              Accedi
+              {loginInCorso ? 'Accesso…' : 'Accedi'}
             </button>
+            {avvisoLogin && avvisoLogin.tipo === 'info' && (
+              <div className="bg-indigo-50 border border-indigo-200 text-indigo-700 text-sm rounded-lg px-4 py-3 text-center">
+                {avvisoLogin.testo}
+              </div>
+            )}
+            <p className="text-sm text-center text-gray-600">
+              Non hai un account?{' '}
+              <a href="/registrazione" className="font-semibold text-blue-600 hover:text-blue-800">Registrati</a>
+            </p>
           </div>
         </div>
         
@@ -2578,7 +2617,7 @@ const TradingCalculator = () => {
         
         {showLoginError && (
           <div className="fixed top-4 right-4 bg-red-500 text-white px-6 py-4 rounded-lg shadow-lg z-50">
-            Username o password errati
+            {avvisoLogin && avvisoLogin.tipo === 'errore' ? avvisoLogin.testo : 'Username o password errati'}
           </div>
         )}
       </div>
@@ -2615,6 +2654,18 @@ const TradingCalculator = () => {
           </div>
           
           <div className="p-2 sm:p-8">
+            {/* Pannello admin (si apre in una nuova scheda): visibile solo all'admin "1" */}
+            {username === '1' && (
+              <a
+                href="/admin"
+                target="_blank"
+                rel="noopener"
+                className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 rounded-lg px-4 py-3 transition-colors"
+              >
+                <span className="text-sm sm:text-base font-semibold">🛠️ Pannello admin</span>
+                <span className="text-xs sm:text-sm">richieste, livelli, stati e scadenze →</span>
+              </a>
+            )}
             {mostraAggiornamento && (
               <div className="mb-4 flex items-center justify-between gap-3 bg-green-50 border border-green-200 text-green-800 rounded-lg px-4 py-3">
                 <span className="text-sm sm:text-base font-semibold">✨ Versione aggiornata</span>
@@ -2624,6 +2675,24 @@ const TradingCalculator = () => {
                 >
                   OK
                 </button>
+              </div>
+            )}
+            {/* Modalità uscita */}
+            {inUscita && (
+              <div className="mb-4 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-lg px-4 py-3 text-sm sm:text-base text-center">
+                🚪 <span className="font-semibold">Modalità uscita</span>: puoi usare solo i fogli Real. Il tuo abbonamento è in pausa.
+              </div>
+            )}
+            {/* Abbonamento: avviso gentile qualche giorno prima della scadenza e dopo (il sito resta attivo) */}
+            {!inUscita && account.pagatoFinoAl && account.giorniRimasti !== null && account.giorniRimasti <= 5 && (
+              <div className={`mb-4 rounded-lg px-4 py-3 text-sm sm:text-base text-center border ${
+                account.giorniRimasti < 0 ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-blue-50 border-blue-200 text-blue-800'
+              }`}>
+                {account.giorniRimasti < 0
+                  ? <>📅 Il tuo abbonamento è da rinnovare (scaduto il {formattaDataItaliana(account.pagatoFinoAl)}). Scrivici quando vuoi: intanto puoi continuare a usare il sito.</>
+                  : account.giorniRimasti === 0
+                    ? <>📅 Il tuo abbonamento scade oggi. Scrivici quando vuoi per rinnovarlo.</>
+                    : <>📅 Il tuo abbonamento è attivo fino al {formattaDataItaliana(account.pagatoFinoAl)}. Scrivici quando vuoi per rinnovarlo.</>}
               </div>
             )}
             <div className="bg-gray-50 rounded-lg p-2 sm:p-8 mb-4 sm:mb-10">
@@ -2692,11 +2761,16 @@ const TradingCalculator = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-3 sm:mb-4">
-              {['FundedNext', /* 'OneFunded', 'MasterFunders', */ 'FundingPips', 'The5ers', /* 'Fintokei', (nascosto: regole ancora nel codice) */ 'Audacity Capital', 'FundingTraders', 'Alpha Capital']
+            {(() => {
+              const fogliGriglia = ['FundedNext', /* 'OneFunded', 'MasterFunders', */ 'FundingPips', 'The5ers', /* 'Fintokei', (nascosto: regole ancora nel codice) */ 'Audacity Capital', 'FundingTraders', 'Alpha Capital']
                 .filter(sheet => sheet !== 'Fintokei' || livelloUtente >= 3) // Nascondi Fintokei se livello < 3
                 .filter(sheet => sheet !== 'FundingTraders' || (username === '3' && livelloUtente >= 3)) // FundingTraders visibile solo all'utente '3' (e dal livello 3)
                 .filter(sheet => !fogliDisattivati.includes(sheet)) // Fogli disattivati dalla variante del livello 3 (es. Alpha con $2000)
+                .filter(sheet => !inUscita || sheet.includes('Real')); // Modalità uscita: solo i fogli con "Real" nel nome
+              if (fogliGriglia.length === 0) return null;
+              return (
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-3 sm:mb-4">
+              {fogliGriglia
                 .map((sheet) => {
                 const isMasterFundersDisabled = sheet === 'MasterFunders' && username !== 'GCos'; // Disponibile solo per GCos
                 const isDisabled = isMasterFundersDisabled;
@@ -2728,7 +2802,9 @@ const TradingCalculator = () => {
                 );
               })}
             </div>
-            
+              );
+            })()}
+
             {/* Fase Real - Casella separata a tutta larghezza */}
             <div className="w-full">
               <button
