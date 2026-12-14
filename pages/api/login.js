@@ -1,5 +1,5 @@
 // Accesso al calcolatore: controlla username e password sul server
-import { verificaAccesso, ipRichiesta, leggiCorpo } from '../../lib/server';
+import { contestoAccesso, cookieDispositivo, verificaAccesso, ipRichiesta, leggiCorpo } from '../../lib/server';
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
@@ -9,7 +9,14 @@ export default async function handler(req, res) {
   }
   try {
     const corpo = leggiCorpo(req);
-    const { http = 200, ...risposta } = await verificaAccesso(corpo.username, corpo.password, ipRichiesta(req));
+    const { http = 200, idDispositivo, ...risposta } = await verificaAccesso(
+      corpo.username,
+      corpo.password,
+      ipRichiesta(req),
+      contestoAccesso(req, corpo)
+    );
+    // Il codice del dispositivo resta nel browser (cookie) per riconoscerlo ai prossimi accessi
+    if (idDispositivo) res.setHeader('Set-Cookie', cookieDispositivo(idDispositivo, req));
     return res.status(http).json(risposta);
   } catch (errore) {
     console.error('Errore durante l\'accesso:', errore);
