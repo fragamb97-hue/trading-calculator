@@ -1,4 +1,4 @@
-// Pannello admin: richieste di registrazione, livelli, stato (attivo / uscita / bloccato) e scadenze
+// Pannello admin: richieste di registrazione, livelli, stato (attivo / uscita / bloccato), scadenze e dispositivi
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Head from 'next/head';
 import { ADMIN } from '../lib/admin';
@@ -37,6 +37,27 @@ const formattaMomento = (secondi) =>
   secondi ? new Date(secondi * 1000).toLocaleString('it-IT', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' }) : '';
 const giorni = (n) => `${n} ${n === 1 ? 'giorno' : 'giorni'}`;
 const daRinnovare = (u) => u.stato !== 'uscita' && Boolean(u.pagatoFinoAl) && u.giorniRimasti < 0;
+// Da controllare: tentativi da un dispositivo in più, oppure account aperto spesso su due dispositivi insieme
+const VOLTE_INSIEME_DA_CONTROLLARE = 3;
+const daControllare = (u) => Boolean(u.dispositivi)
+  && (u.dispositivi.bloccati30 > 0 || u.dispositivi.insieme7 >= VOLTE_INSIEME_DA_CONTROLLARE);
+const volte = (n) => `${n} ${n === 1 ? 'volta' : 'volte'}`;
+const luogo = (citta, paese) => (citta ? `${citta}${paese ? ` (${paese})` : ''}` : paese || 'luogo sconosciuto');
+
+// "iPhone · Safari, Instagram": i browser dello stesso dispositivo in una riga
+function nomeDispositivo(descrizioni) {
+  if (!descrizioni || descrizioni.length === 0) return 'Dispositivo';
+  const parti = descrizioni.map((d) => d.split(' · '));
+  const sistema = parti[0][0];
+  if (parti.every((p) => p[0] === sistema && p[1])) return `${sistema} · ${parti.map((p) => p[1]).join(', ')}`;
+  return descrizioni.join(', ');
+}
+const iconaDispositivo = (nome) => (/iPhone|Android|iPad|Tablet/.test(nome) ? '📱' : '💻');
+const ESITI_ACCESSO = {
+  ok: { testo: 'entrato', colore: 'text-green-700' },
+  troppi_dispositivi: { testo: 'bloccato: dispositivo in più', colore: 'text-red-600 font-semibold' },
+  espulso: { testo: 'chiuso: account aperto su un altro dispositivo', colore: 'text-amber-700' }
+};
 
 function descriviScadenza(u) {
   if (u.stato === 'uscita') {
@@ -142,6 +163,198 @@ function SchedaRichiesta({ richiesta, azione, occupato }) {
         </button>
       </div>
       {livelli.length === 0 && <div className="text-xs text-gray-500">Scegli almeno un livello per approvare.</div>}
+    </div>
+  );
+}
+
+function SezioneDispositivi({ utente, azione, occupato }) {
+  const d = utente.dispositivi;
+  const [limite, setLimite] = useState(d && d.limite !== null ? String(d.limite) : '');
+  useEffect(() => { setLimite(d && d.limite !== null ? String(d.limite) : ''); }, [d]);
+  if (!d) return null;
+  const limiteCambiato = limite !== (d.limite !== null ? String(d.limite) : '');
+  const pieno = d.usati >= d.limiteEffettivo;
+
+  const scollega = (gruppo) => {
+    const nome = nomeDispositivo(gruppo.descrizioni);
+    if (window.confirm(`Scollegare "${nome}" da ${utente.username}? Se lo sta usando viene chiuso e il posto si libera.`)) {
+      azione('scollegaDispositivi', { username: utente.username, ids: gruppo.ids });
+    }
+  };
+  const scollegaTutti = () => {
+    if (window.confirm(`Scollegare tutti i dispositivi di ${utente.username}? Dovrà rientrare con username e password.`)) {
+      azione('scollegaDispositivi', { username: utente.username });
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs font-semibold text-gray-500 uppercase">
+          Dispositivi <span className={`normal-case ${pieno ? 'text-amber-700 font-bold' : 'font-normal'}`}>· {d.usati} di {d.limiteEffettivo}</span>
+        </div>
+        {d.gruppi.length > 0 && (
+          <button
+            type="button"
+            disabled={occupato}
+            onClick={scollegaTutti}
+            className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 text-xs font-semibold hover:bg-gray-200 disabled:opacity-50"
+          >
+            Scollega tutti
+          </button>
+        )}
+      </div>
+      {d.bloccati30 > 0 && (
+        <div className="text-xs sm:text-sm bg-red-50 border border-red-200 text-red-700 rounded-lg px-3 py-1.5">
+          ⚠️ Bloccato {volte(d.bloccati30)} negli ultimi 30 giorni: ha provato a entrare da un dispositivo in più
+        </div>
+      )}
+      {d.insieme7 > 0 && (
+        <div className={`text-xs sm:text-sm rounded-lg px-3 py-1.5 border ${d.insieme7 >= VOLTE_INSIEME_DA_CONTROLLARE ? 'bg-amber-50 border-amber-200 text-amber-800' : 'bg-gray-50 border-gray-200 text-gray-600'}`}>
+          {d.insieme7 >= VOLTE_INSIEME_DA_CONTROLLARE ? '⚠️ ' : ''}Aperto su due dispositivi insieme {volte(d.insieme7)} negli ultimi 7 giorni
+        </div>
+      )}
+      {d.gruppi.length === 0 && <div className="text-sm text-gray-500">Nessun accesso registrato finora.</div>}
+      {d.gruppi.length > 0 && (
+        <div className="border rounded-lg divide-y">
+          {d.gruppi.map((gruppo) => {
+            const nome = nomeDispositivo(gruppo.descrizioni);
+            return (
+              <div key={gruppo.chiave} className={`flex items-center justify-between gap-2 px-3 py-2 ${gruppo.attivo ? '' : 'opacity-60'}`}>
+                <div className="min-w-0">
+                  <div className="text-sm font-medium text-gray-800 break-words">{iconaDispositivo(nome)} {nome}</div>
+                  <div className="text-xs text-gray-500">
+                    {luogo(gruppo.citta, gruppo.paese)} · ultimo accesso {formattaMomento(gruppo.ultimo)}
+                    {!gruppo.attivo && ' · non usato da più di 30 giorni, non conta nel limite'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={occupato}
+                  onClick={() => scollega(gruppo)}
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 text-xs font-semibold hover:bg-red-100 disabled:opacity-50"
+                >
+                  Scollega
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <details className="text-sm">
+        <summary className="cursor-pointer text-xs sm:text-sm text-blue-600 hover:text-blue-800">Limite, città e ultimi accessi</summary>
+        <div className="mt-2 space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-gray-600">
+            <label className="flex items-center gap-2">
+              Massimo dispositivi:
+              <input
+                type="number"
+                min="1"
+                max="20"
+                inputMode="numeric"
+                value={limite}
+                placeholder={`${d.limiteEffettivo}`}
+                onChange={(e) => setLimite(e.target.value)}
+                className="w-16 px-2 py-1 border rounded-lg text-gray-800"
+              />
+            </label>
+            {limiteCambiato && limite !== '' && (
+              <button
+                type="button"
+                disabled={occupato}
+                onClick={() => azione('impostaLimiteDispositivi', { username: utente.username, limite: Number(limite) })}
+                className="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+              >
+                Salva
+              </button>
+            )}
+            {d.limite !== null ? (
+              <button
+                type="button"
+                disabled={occupato}
+                onClick={() => azione('impostaLimiteDispositivi', { username: utente.username, limite: null })}
+                className="px-3 py-1 rounded-lg bg-gray-100 text-gray-700 text-xs sm:text-sm font-semibold hover:bg-gray-200 disabled:opacity-50"
+              >
+                Usa il predefinito
+              </button>
+            ) : (
+              <span className="text-xs text-gray-500">(predefinito)</span>
+            )}
+          </div>
+          {d.citta.length > 0 && (
+            <div className="text-xs sm:text-sm text-gray-600">
+              Città negli ultimi 30 giorni: {d.citta.map((c) => `${luogo(c.citta, c.paese)} ${c.volte}×`).join(', ')}
+              <div className="text-[11px] text-gray-400">Le città sono approssimative: con i dati mobili spesso risulta una città vicina.</div>
+            </div>
+          )}
+          {d.accessi.length > 0 && (
+            <ul className="text-xs space-y-1">
+              {d.accessi.map((a, i) => {
+                const esito = ESITI_ACCESSO[a.esito] || { testo: a.esito, colore: 'text-gray-600' };
+                return (
+                  <li key={i} className="text-gray-600">
+                    {formattaMomento(a.quando)} · {a.descrizione || 'Dispositivo'} · {luogo(a.citta, a.paese)} · <span className={esito.colore}>{esito.testo}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+function ImpostazioniDispositivi({ impostazioni, azione, occupato }) {
+  const [limite, setLimite] = useState(String(impostazioni.limitePredefinito));
+  useEffect(() => { setLimite(String(impostazioni.limitePredefinito)); }, [impostazioni]);
+  const acceso = impostazioni.sessioneUnica;
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-3 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="font-semibold text-gray-800">Un dispositivo alla volta</div>
+          <div className="text-xs sm:text-sm text-gray-500">
+            Se un account entra da un altro dispositivo, quello di prima viene chiuso.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={acceso}
+          disabled={occupato}
+          onClick={() => azione('impostaDispositivi', { sessioneUnica: !acceso })}
+          className={`shrink-0 relative inline-flex h-7 w-12 items-center rounded-full transition disabled:opacity-50 ${acceso ? 'bg-green-600' : 'bg-gray-300'}`}
+        >
+          <span className="sr-only">{acceso ? 'Acceso' : 'Spento'}</span>
+          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${acceso ? 'translate-x-6' : 'translate-x-1'}`} />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+        <label className="flex items-center gap-2">
+          Dispositivi per account:
+          <input
+            type="number"
+            min="1"
+            max="20"
+            inputMode="numeric"
+            value={limite}
+            onChange={(e) => setLimite(e.target.value)}
+            className="w-16 px-2 py-1 border rounded-lg text-gray-800"
+          />
+        </label>
+        {limite !== String(impostazioni.limitePredefinito) && limite !== '' && (
+          <button
+            type="button"
+            disabled={occupato}
+            onClick={() => azione('impostaDispositivi', { limitePredefinito: Number(limite) })}
+            className="px-3 py-1 rounded-lg bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+          >
+            Salva
+          </button>
+        )}
+        <span className="text-xs text-gray-500">Per un singolo utente si cambia nella sua scheda.</span>
+      </div>
     </div>
   );
 }
@@ -273,6 +486,8 @@ function SchedaUtente({ utente, azione, occupato }) {
           </div>
         )}
       </div>
+
+      <SezioneDispositivi utente={utente} azione={azione} occupato={occupato} />
 
       {utente.origine === 'registrato' && (
         <div className="flex flex-wrap items-center gap-2">
@@ -438,7 +653,16 @@ export default function PannelloAdmin() {
         impostaStato: `${parametri.username}: stato cambiato in "${parametri.stato}".`,
         impostaScadenza: esito.pagatoFinoAl ? `${parametri.username}: pagato fino al ${formattaData(esito.pagatoFinoAl)}.` : `${parametri.username}: scadenza tolta.`,
         rinnova: `${parametri.username}: pagato fino al ${formattaData(esito.pagatoFinoAl)}.`,
-        resetPassword: `Nuova password creata per ${parametri.username}.`
+        resetPassword: `Nuova password creata per ${parametri.username}.`,
+        scollegaDispositivi: parametri.ids
+          ? `${parametri.username}: dispositivo scollegato.`
+          : `${parametri.username}: tutti i dispositivi scollegati.`,
+        impostaLimiteDispositivi: parametri.limite
+          ? `${parametri.username}: massimo ${parametri.limite} dispositivi.`
+          : `${parametri.username}: usa il limite predefinito.`,
+        impostaDispositivi: parametri.sessioneUnica !== undefined
+          ? `Un dispositivo alla volta: ${parametri.sessioneUnica ? 'acceso' : 'spento'}.`
+          : `Dispositivi per account: ${parametri.limitePredefinito}.`
       };
       setAvviso({ tipo: nome === 'approva' && !esito.emailInviata ? 'attenzione' : 'ok', testo: messaggi[nome] || 'Fatto.' });
       await carica();
@@ -457,7 +681,8 @@ export default function PannelloAdmin() {
       tutti: utenti.length,
       rinnovo: utenti.filter(daRinnovare).length,
       uscita: utenti.filter((u) => u.stato === 'uscita').length,
-      bloccato: utenti.filter((u) => u.stato === 'bloccato').length
+      bloccato: utenti.filter((u) => u.stato === 'bloccato').length,
+      controllare: utenti.filter(daControllare).length
     };
   }, [dati]);
 
@@ -468,7 +693,8 @@ export default function PannelloAdmin() {
       .filter((u) => filtro === 'tutti'
         || (filtro === 'rinnovo' && daRinnovare(u))
         || (filtro === 'uscita' && u.stato === 'uscita')
-        || (filtro === 'bloccato' && u.stato === 'bloccato'))
+        || (filtro === 'bloccato' && u.stato === 'bloccato')
+        || (filtro === 'controllare' && daControllare(u)))
       .filter((u) => !testo || [u.username, u.nome, u.email, u.telefono].some((v) => String(v || '').toLowerCase().includes(testo)));
   }, [dati, filtro, ricerca]);
 
@@ -491,7 +717,8 @@ export default function PannelloAdmin() {
     { id: 'tutti', nome: 'Tutti', n: conteggi.tutti },
     { id: 'rinnovo', nome: 'Da rinnovare', n: conteggi.rinnovo },
     { id: 'uscita', nome: 'In uscita', n: conteggi.uscita },
-    { id: 'bloccato', nome: 'Bloccati', n: conteggi.bloccato }
+    { id: 'bloccato', nome: 'Bloccati', n: conteggi.bloccato },
+    { id: 'controllare', nome: '⚠️ Da controllare', n: conteggi.controllare }
   ];
 
   return (
@@ -532,6 +759,9 @@ export default function PannelloAdmin() {
 
               <section className="space-y-3">
                 <h2 className="text-lg font-bold text-gray-800">Utenti</h2>
+                {dati.impostazioniDispositivi && (
+                  <ImpostazioniDispositivi impostazioni={dati.impostazioniDispositivi} azione={azione} occupato={occupato} />
+                )}
                 <div className="flex flex-wrap gap-2">
                   {filtri.map((f) => (
                     <button
