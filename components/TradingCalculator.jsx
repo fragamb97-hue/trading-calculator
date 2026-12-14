@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ADMIN } from '../lib/admin';
 
 // UTENTI: username, password, livelli e sotto livelli ora stanno in lib/utenti.js
@@ -63,7 +63,28 @@ const MESSAGGI_ACCESSO = {
   rifiutata: { tipo: 'info', testo: 'La tua richiesta non è stata approvata. Per informazioni scrivici.' },
   troppi_tentativi: { tipo: 'errore', testo: 'Troppi tentativi: riprova tra qualche minuto.' },
   admin_non_configurato: { tipo: 'errore', testo: 'Password admin non impostata: aggiungi ADMIN_PASSWORD su Vercel.' },
-  servizio: { tipo: 'errore', testo: 'Servizio momentaneamente non disponibile, riprova tra poco.' }
+  servizio: { tipo: 'errore', testo: 'Servizio momentaneamente non disponibile, riprova tra poco.' },
+  // Dispositivi
+  troppi_dispositivi: { tipo: 'info', testo: 'Hai raggiunto il numero massimo di dispositivi per questo account. Se hai cambiato telefono o computer, scrivici e scolleghiamo quello vecchio.' },
+  altro_dispositivo: { tipo: 'info', testo: 'Il tuo account è stato aperto su un altro dispositivo o browser, quindi qui è stato chiuso. Se rientri qui, verrà chiuso sull\'altro.' },
+  dispositivo_rimosso: { tipo: 'info', testo: 'Questo dispositivo è stato scollegato dal tuo account. Accedi di nuovo per continuare.' },
+  sessione_scaduta: { tipo: 'info', testo: 'La sessione è scaduta: accedi di nuovo.' }
+};
+// Motivi per cui il controllo della sessione chiude il calcolatore su questo dispositivo
+const USCITE_SESSIONE = ['altro_dispositivo', 'dispositivo_rimosso', 'sessione_scaduta', 'bloccato'];
+
+// Caratteristiche del dispositivo (misure dello schermo, processori, tocco): servono al server
+// per capire se due browser sono sullo stesso telefono o computer. Nessun dato personale.
+const improntaDispositivo = () => {
+  try {
+    return {
+      schermo: [window.screen.width, window.screen.height],
+      core: window.navigator.hardwareConcurrency || 0,
+      tocco: window.navigator.maxTouchPoints || 0
+    };
+  } catch (errore) {
+    return null;
+  }
 };
 const formattaDataItaliana = (data) => (data ? data.split('-').reverse().join('/') : '');
 
@@ -258,6 +279,9 @@ const TradingCalculator = () => {
   const [showLoginError, setShowLoginError] = useState(false);
   const [avvisoLogin, setAvvisoLogin] = useState(null); // { tipo: 'errore' | 'info', testo }
   const [loginInCorso, setLoginInCorso] = useState(false);
+  // Sessione del cliente per i controlli sui dispositivi: resta solo in memoria (si perde ricaricando la pagina)
+  const tokenSessioneRef = useRef(null);
+  const ultimoControlloRef = useRef(0);
   // Dati dell'account arrivati dal server al login: stato (attivo / uscita) e abbonamento
   const [account, setAccount] = useState({ stato: 'attivo', pagatoFinoAl: null, giorniRimasti: null, giorniCongelati: null });
   const [sottolivello3Assegnato, setSottolivello3Assegnato] = useState(3);
@@ -2516,7 +2540,7 @@ const TradingCalculator = () => {
       const risposta = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username, password, impronta: improntaDispositivo() })
       });
       const esito = await risposta.json().catch(() => ({}));
       if (!risposta.ok || !esito.ok || !esito.utente) {
@@ -2525,9 +2549,12 @@ const TradingCalculator = () => {
       }
       const utente = esito.utente;
       // Sessione del pannello admin (solo per l'admin)
-      if (esito.token) {
+      if (esito.token && utente.username === ADMIN) {
         try { window.localStorage.setItem('tokenAdmin', esito.token); } catch (errore) { /* memoria non disponibile */ }
       }
+      // Sessione del cliente: serve ai controlli sui dispositivi mentre il calcolatore è aperto
+      tokenSessioneRef.current = utente.username === ADMIN ? null : esito.token || null;
+      ultimoControlloRef.current = Date.now();
       setUsername(utente.username); // scritto come nel sistema (es. "Angelo" anche se digitato "angelo")
       setAccount({
         stato: utente.stato || 'attivo',
@@ -2556,6 +2583,62 @@ const TradingCalculator = () => {
       setLoginInCorso(false);
     }
   };
+
+  // Chiude il calcolatore su questo dispositivo e torna al login spiegando il motivo
+  const chiudiSessione = (motivo) => {
+    tokenSessioneRef.current = null;
+    setIsLoggedIn(false);
+    setShowWelcome(false);
+    setPassword('');
+    setShowLoginError(false);
+    setMostraAggiornamento(false);
+    setAvvisoLogin(MESSAGGI_ACCESSO[motivo] || MESSAGGI_ACCESSO.sessione_scaduta);
+  };
+
+  // Mentre il calcolatore è aperto controlla che questo dispositivo possa continuare
+  // (account aperto su un altro dispositivo, dispositivo scollegato dal pannello, accesso in pausa).
+  // Il controllo parte solo quando il sito si usa: quando si torna sulla pagina (al massimo ogni 5 minuti)
+  // e mentre si tocca o si scrive (al massimo ogni 15 minuti). Così il database gratuito resta acceso poco.
+  useEffect(() => {
+    if (!isLoggedIn) return undefined;
+    let attivo = true;
+    let inCorso = false;
+    const controlla = async (attesaMinima) => {
+      const token = tokenSessioneRef.current;
+      if (!token || inCorso || document.hidden) return;
+      if (Date.now() - ultimoControlloRef.current < attesaMinima) return;
+      inCorso = true;
+      ultimoControlloRef.current = Date.now();
+      try {
+        const risposta = await fetch('/api/sessione', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token })
+        });
+        const esito = await risposta.json().catch(() => ({}));
+        if (attivo && esito && esito.ok === false && USCITE_SESSIONE.includes(esito.motivo) && tokenSessioneRef.current === token) {
+          chiudiSessione(esito.motivo);
+        }
+      } catch (errore) {
+        // Senza connessione non si fa nulla: si riprova più tardi
+      } finally {
+        inCorso = false;
+      }
+    };
+    const alRitorno = () => { if (!document.hidden) controlla(5 * 60 * 1000); };
+    const allUso = () => controlla(15 * 60 * 1000);
+    document.addEventListener('visibilitychange', alRitorno);
+    window.addEventListener('focus', alRitorno);
+    window.addEventListener('pointerdown', allUso, { passive: true });
+    window.addEventListener('keydown', allUso);
+    return () => {
+      attivo = false;
+      document.removeEventListener('visibilitychange', alRitorno);
+      window.removeEventListener('focus', alRitorno);
+      window.removeEventListener('pointerdown', allUso);
+      window.removeEventListener('keydown', allUso);
+    };
+  }, [isLoggedIn]);
 
   const handleReset = () => {
     const capitali = currentSheet === 'The5ers' 
