@@ -670,8 +670,9 @@ const TradingCalculator = () => {
         fase1: { adj1: [0, 0, 0, 0, 0], adj2: [0, 0, 0, 0, 0] },
         fase2: { adj1: [0, 0, 0, 0, 0], adj2: [0, 0, 0, 0, 0] }
       },
-      // Lotti broker tolti SOLO in operazione Seconda (livelli 1-5; i sotto livelli $2000 non sono toccati)
-      riduzioneOperazione2: {
+      // Lotti broker in più (+) o in meno (-) SOLO in operazione Seconda
+      // (livelli 1-5; i sotto livelli $2000 e $2000 Plus non sono toccati)
+      lottiExtraOperazione2: {
         fase1: [0, 0, 0.01, 0, 0],
         fase2: [0, 0, 0, 0, 0]
       },
@@ -1822,12 +1823,12 @@ const TradingCalculator = () => {
       }
     }
 
-    // Riduzione solo per l'operazione Seconda, dove prevista (es. FundedNext livello 3 fase 1)
-    const riduzioneOp2 = operazione === 2 && !livelloVariante
-      ? (config.riduzioneOperazione2?.[`fase${fase}`]?.[livelloUtente - 1] || 0)
+    // Lotti in più o in meno solo per l'operazione Seconda, dove previsti (es. FundedNext livello 3 fase 1)
+    const lottiExtraOp2 = operazione === 2 && !livelloVariante
+      ? (config.lottiExtraOperazione2?.[`fase${fase}`]?.[livelloUtente - 1] || 0)
       : 0;
-    if (riduzioneOp2 > 0 && !isThe5ers) {
-      lottiAxi = Math.max(0, lottiAxi - riduzioneOp2);
+    if (lottiExtraOp2 !== 0 && !isThe5ers) {
+      lottiAxi = Math.max(0, lottiAxi + lottiExtraOp2);
     }
 
     const lottiProp = lottiAxi / l8_base[livelloUtente - 1];
