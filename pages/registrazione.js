@@ -2,12 +2,14 @@
 import { useState } from 'react';
 import Head from 'next/head';
 
+// Ogni casella ha il suo nome scritto sopra, che resta visibile anche mentre si scrive.
+// Dentro la casella c'è solo un esempio, e sotto, dove serve, una breve nota.
 const CAMPI = [
-  { nome: 'nome', etichetta: 'Nome e cognome', tipo: 'text', autocomplete: 'name' },
-  { nome: 'email', etichetta: 'Email', tipo: 'email', autocomplete: 'email' },
-  { nome: 'telefono', etichetta: 'Telefono', tipo: 'tel', autocomplete: 'tel' },
-  { nome: 'username', etichetta: 'Username (max 20 caratteri)', tipo: 'text', autocomplete: 'username' },
-  { nome: 'password', etichetta: 'Password (max 20 caratteri)', tipo: 'password', autocomplete: 'new-password' },
+  { nome: 'nome', etichetta: 'Nome e cognome', esempio: 'Mario Rossi', tipo: 'text', autocomplete: 'name' },
+  { nome: 'email', etichetta: 'Email', esempio: 'nome@esempio.it', nota: 'Ti scriveremo qui quando il tuo account sarà attivo', tipo: 'email', autocomplete: 'email' },
+  { nome: 'telefono', etichetta: 'Telefono', esempio: '+39 333 123 4567', tipo: 'tel', autocomplete: 'tel' },
+  { nome: 'username', etichetta: 'Username', esempio: 'mario.rossi', nota: 'Ti servirà per accedere · massimo 20 caratteri', tipo: 'text', autocomplete: 'username' },
+  { nome: 'password', etichetta: 'Password', tipo: 'password', autocomplete: 'new-password' },
   { nome: 'conferma', etichetta: 'Ripeti la password', tipo: 'password', autocomplete: 'new-password' }
 ];
 // Username e password: niente blocco sulla casella (taglierebbe in silenzio una password incollata),
@@ -81,19 +83,27 @@ export default function Registrazione() {
                 Dopo la registrazione controlleremo la tua richiesta: riceverai un'email quando il tuo account sarà attivo.
               </p>
               {CAMPI.map((campo) => (
-                <input
-                  key={campo.nome}
-                  type={campo.tipo}
-                  name={campo.nome}
-                  value={dati[campo.nome]}
-                  onChange={aggiorna(campo.nome)}
-                  placeholder={campo.etichetta}
-                  aria-label={campo.etichetta}
-                  autoComplete={campo.autocomplete}
-                  autoCapitalize={campo.nome === 'nome' ? 'words' : 'none'}
-                  maxLength={LUNGHEZZA_MASSIMA[campo.nome]}
-                  className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500"
-                />
+                <div key={campo.nome}>
+                  <label htmlFor={`campo-${campo.nome}`} className="block text-sm font-semibold text-gray-700 mb-1">
+                    {campo.etichetta}
+                  </label>
+                  <input
+                    id={`campo-${campo.nome}`}
+                    type={campo.tipo}
+                    name={campo.nome}
+                    value={dati[campo.nome]}
+                    onChange={aggiorna(campo.nome)}
+                    placeholder={campo.esempio || ''}
+                    aria-describedby={campo.nota ? `nota-${campo.nome}` : undefined}
+                    autoComplete={campo.autocomplete}
+                    autoCapitalize={campo.nome === 'nome' ? 'words' : 'none'}
+                    maxLength={LUNGHEZZA_MASSIMA[campo.nome]}
+                    className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500 placeholder-gray-300"
+                  />
+                  {campo.nota && (
+                    <p id={`nota-${campo.nome}`} className="mt-1 text-xs text-gray-500">{campo.nota}</p>
+                  )}
+                </div>
               ))}
               {/* Campo trappola: invisibile alle persone, lo compilano solo i programmi automatici */}
               <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
