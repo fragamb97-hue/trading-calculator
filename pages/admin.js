@@ -1,6 +1,7 @@
 // Pannello admin: richieste di registrazione, livelli, stato (attivo / uscita / bloccato) e scadenze
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Head from 'next/head';
+import { ADMIN } from '../lib/admin';
 
 const CHIAVE_TOKEN = 'tokenAdmin';
 const LIVELLI = [
@@ -308,7 +309,7 @@ function AccessoAdmin({ onEntrato, messaggioIniziale }) {
       const risposta = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: '1', password })
+        body: JSON.stringify({ username: ADMIN, password })
       });
       const esito = await risposta.json().catch(() => ({}));
       if (risposta.ok && esito.ok && esito.token) {
@@ -318,6 +319,8 @@ function AccessoAdmin({ onEntrato, messaggioIniziale }) {
         setMessaggio('Il database non è ancora collegato: crealo da Vercel (Storage > Neon) e ripubblica il sito.');
       } else if (esito.motivo === 'troppi_tentativi') {
         setMessaggio('Troppi tentativi: riprova tra qualche minuto.');
+      } else if (esito.motivo === 'admin_non_configurato') {
+        setMessaggio('Manca la variabile ADMIN_PASSWORD su Vercel: aggiungila e ripubblica il sito.');
       } else {
         setMessaggio('Password errata.');
       }
@@ -511,11 +514,6 @@ export default function PannelloAdmin() {
 
           {dati && (
             <>
-              {!dati.avvisi.passwordAdmin && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-4 py-3 text-sm">
-                  ⚠️ La password admin è ancora "1". Impostala su Vercel con la variabile <b>ADMIN_PASSWORD</b> e ripubblica il sito.
-                </div>
-              )}
               {!dati.avvisi.email && (
                 <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl px-4 py-3 text-sm">
                   ✉️ Le email non sono ancora attive: imposta <b>GMAIL_USER</b> e <b>GMAIL_APP_PASSWORD</b> su Vercel e ripubblica il sito.
