@@ -6,10 +6,14 @@ const CAMPI = [
   { nome: 'nome', etichetta: 'Nome e cognome', tipo: 'text', autocomplete: 'name' },
   { nome: 'email', etichetta: 'Email', tipo: 'email', autocomplete: 'email' },
   { nome: 'telefono', etichetta: 'Telefono', tipo: 'tel', autocomplete: 'tel' },
-  { nome: 'username', etichetta: 'Username (per accedere)', tipo: 'text', autocomplete: 'username' },
-  { nome: 'password', etichetta: 'Password (almeno 8 caratteri)', tipo: 'password', autocomplete: 'new-password' },
+  { nome: 'username', etichetta: 'Username (max 20 caratteri)', tipo: 'text', autocomplete: 'username' },
+  { nome: 'password', etichetta: 'Password (max 20 caratteri)', tipo: 'password', autocomplete: 'new-password' },
   { nome: 'conferma', etichetta: 'Ripeti la password', tipo: 'password', autocomplete: 'new-password' }
 ];
+// Username e password: niente blocco sulla casella (taglierebbe in silenzio una password incollata),
+// il limite di 20 caratteri viene controllato all'invio con un messaggio chiaro
+const MAX_USERNAME_PASSWORD = 20;
+const LUNGHEZZA_MASSIMA = { nome: 80, email: 120, telefono: 40 };
 
 export default function Registrazione() {
   const [dati, setDati] = useState({ nome: '', email: '', telefono: '', username: '', password: '', conferma: '', sito: '' });
@@ -24,7 +28,8 @@ export default function Registrazione() {
     if (invio) return;
     setErrore('');
     if (CAMPI.some((campo) => !String(dati[campo.nome]).trim())) return setErrore('Compila tutti i campi.');
-    if (dati.password.length < 8) return setErrore('La password deve avere almeno 8 caratteri.');
+    if (dati.username.trim().length > MAX_USERNAME_PASSWORD) return setErrore(`Lo username può avere al massimo ${MAX_USERNAME_PASSWORD} caratteri.`);
+    if (dati.password.length > MAX_USERNAME_PASSWORD) return setErrore(`La password può avere al massimo ${MAX_USERNAME_PASSWORD} caratteri.`);
     if (dati.password !== dati.conferma) return setErrore('Le due password non coincidono.');
     setInvio(true);
     try {
@@ -86,7 +91,7 @@ export default function Registrazione() {
                   aria-label={campo.etichetta}
                   autoComplete={campo.autocomplete}
                   autoCapitalize={campo.nome === 'nome' ? 'words' : 'none'}
-                  maxLength={campo.nome === 'nome' ? 80 : 120}
+                  maxLength={LUNGHEZZA_MASSIMA[campo.nome]}
                   className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500"
                 />
               ))}
