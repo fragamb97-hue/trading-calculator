@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ADMIN } from '../lib/admin';
 
 // UTENTI: username, password, livelli e sotto livelli ora stanno in lib/utenti.js
 // (li legge solo il server, così non sono più visibili nel browser).
@@ -61,6 +62,7 @@ const MESSAGGI_ACCESSO = {
   bloccato: { tipo: 'info', testo: 'Il tuo accesso è in pausa. Scrivici e lo riattiviamo insieme.' },
   rifiutata: { tipo: 'info', testo: 'La tua richiesta non è stata approvata. Per informazioni scrivici.' },
   troppi_tentativi: { tipo: 'errore', testo: 'Troppi tentativi: riprova tra qualche minuto.' },
+  admin_non_configurato: { tipo: 'errore', testo: 'Password admin non impostata: aggiungi ADMIN_PASSWORD su Vercel.' },
   servizio: { tipo: 'errore', testo: 'Servizio momentaneamente non disponibile, riprova tra poco.' }
 };
 const formattaDataItaliana = (data) => (data ? data.split('-').reverse().join('/') : '');
@@ -419,7 +421,7 @@ const TradingCalculator = () => {
   // Sotto livelli del livello 3 visibili all'utente: l'admin tutti, gli altri solo quello assegnato
   const sottolivelli3Utente = !userPermissions.includes(3)
     ? []
-    : (username === '1' ? SOTTOLIVELLI_3 : [sottolivello3Assegnato]);
+    : (username === ADMIN ? SOTTOLIVELLI_3 : [sottolivello3Assegnato]);
 
   // Il messaggio sul prossimo traguardo sparisce da solo dopo 6 secondi
   useEffect(() => {
@@ -2508,7 +2510,7 @@ const TradingCalculator = () => {
         return;
       }
       const utente = esito.utente;
-      // Sessione del pannello admin (solo per l'admin "1")
+      // Sessione del pannello admin (solo per l'admin)
       if (esito.token) {
         try { window.localStorage.setItem('tokenAdmin', esito.token); } catch (errore) { /* memoria non disponibile */ }
       }
@@ -2529,7 +2531,7 @@ const TradingCalculator = () => {
       if (permissions.length > 0) {
         const maxLevel = Math.max(...permissions);
         // Se il livello più alto è il 3, parte dal sotto livello assegnato all'utente
-        const sottolivello3 = utente.username === '1' ? 3 : (utente.sottolivello3 ?? 3);
+        const sottolivello3 = utente.username === ADMIN ? 3 : (utente.sottolivello3 ?? 3);
         selezionaLivello(maxLevel === 3 ? sottolivello3 : maxLevel);
       }
     } catch (errore) {
@@ -2634,8 +2636,8 @@ const TradingCalculator = () => {
               <div className="flex-1"></div>
               <h2 className="text-2xl sm:text-3xl font-bold text-white text-center flex-1">Benvenuto!</h2>
               <div className="flex-1 flex justify-end">
-                {/* Pulsante Calcolatore: visibile solo all'admin "1" */}
-                {username === '1' && (
+                {/* Pulsante Calcolatore: visibile solo all'admin */}
+                {username === ADMIN && (
                   <button
                     onClick={() => setShowCalcolatorePopup(true)}
                     className="bg-white/20 hover:bg-white/30 transition-all duration-200 rounded-lg p-2 sm:p-3 backdrop-blur-sm"
@@ -2654,8 +2656,8 @@ const TradingCalculator = () => {
           </div>
           
           <div className="p-2 sm:p-8">
-            {/* Pannello admin (si apre in una nuova scheda): visibile solo all'admin "1" */}
-            {username === '1' && (
+            {/* Pannello admin (si apre in una nuova scheda): visibile solo all'admin */}
+            {username === ADMIN && (
               <a
                 href="/admin"
                 target="_blank"
