@@ -670,6 +670,11 @@ const TradingCalculator = () => {
         fase1: { adj1: [0, 0, 0, 0, 0], adj2: [0, 0, 0, 0, 0] },
         fase2: { adj1: [0, 0, 0, 0, 0], adj2: [0, 0, 0, 0, 0] }
       },
+      // Lotti broker tolti SOLO in operazione Seconda (livelli 1-5; i sotto livelli $2000 non sono toccati)
+      riduzioneOperazione2: {
+        fase1: [0, 0, 0.01, 0, 0],
+        fase2: [0, 0, 0, 0, 0]
+      },
       targets: [4600, 9200, 23000, 46000, 92000],
       soglie180: [200, 400, 1000, 2000, 4000],
       thresholds: [4602, 9204, 23010, 46020, 92040]
@@ -1817,6 +1822,14 @@ const TradingCalculator = () => {
       }
     }
 
+    // Riduzione solo per l'operazione Seconda, dove prevista (es. FundedNext livello 3 fase 1)
+    const riduzioneOp2 = operazione === 2 && !livelloVariante
+      ? (config.riduzioneOperazione2?.[`fase${fase}`]?.[livelloUtente - 1] || 0)
+      : 0;
+    if (riduzioneOp2 > 0 && !isThe5ers) {
+      lottiAxi = Math.max(0, lottiAxi - riduzioneOp2);
+    }
+
     const lottiProp = lottiAxi / l8_base[livelloUtente - 1];
     
     // Logica speciale per Lotti Axi su The5ers, Fintokei, FundingPips e FundingTraders quando "Primo giorno completato?" è su "No"
@@ -2679,12 +2692,6 @@ const TradingCalculator = () => {
                 </button>
               </div>
             )}
-            {/* Modalità uscita */}
-            {inUscita && (
-              <div className="mb-4 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-lg px-4 py-3 text-sm sm:text-base text-center">
-                🚪 <span className="font-semibold">Modalità uscita</span>: puoi usare solo i fogli Real. Il tuo abbonamento è in pausa.
-              </div>
-            )}
             {/* Abbonamento: avviso gentile qualche giorno prima della scadenza e dopo (il sito resta attivo) */}
             {!inUscita && account.pagatoFinoAl && account.giorniRimasti !== null && account.giorniRimasti <= 5 && (
               <div className={`mb-4 rounded-lg px-4 py-3 text-sm sm:text-base text-center border ${
@@ -2702,9 +2709,10 @@ const TradingCalculator = () => {
                 Seleziona il tuo livello:
               </h4>
               <div className="flex flex-wrap justify-center gap-4">
-                {/* Livelli autorizzati + anteprima bloccata dei livelli superiori (cliccandoli: accesso negato) */}
+                {/* Livelli autorizzati + anteprima bloccata dei livelli superiori (cliccandoli: accesso negato).
+                    In modalità uscita solo i livelli sbloccati, senza anteprime. */}
                 {[1, 2, 3, 4, 5]
-                  .filter(level => userPermissions.includes(level) || (userPermissions.length > 0 && level > Math.max(...userPermissions)))
+                  .filter(level => userPermissions.includes(level) || (!inUscita && userPermissions.length > 0 && level > Math.max(...userPermissions)))
                   .map(level => {
                   const levelNames = { 1: '$500', 2: '$1000', 3: '$2500', 4: '$5000', 5: '$10000' };
                   const levelCapitals = { 1: '5.000$', 2: '10.000$', 3: '25.000$', 4: '50.000$', 5: '100.000$' };
