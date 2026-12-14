@@ -1,0 +1,120 @@
+// Pagina di registrazione: chi si registra aspetta l'approvazione dell'admin
+import { useState } from 'react';
+import Head from 'next/head';
+
+const CAMPI = [
+  { nome: 'nome', etichetta: 'Nome e cognome', tipo: 'text', autocomplete: 'name' },
+  { nome: 'email', etichetta: 'Email', tipo: 'email', autocomplete: 'email' },
+  { nome: 'telefono', etichetta: 'Telefono', tipo: 'tel', autocomplete: 'tel' },
+  { nome: 'username', etichetta: 'Username (per accedere)', tipo: 'text', autocomplete: 'username' },
+  { nome: 'password', etichetta: 'Password (almeno 8 caratteri)', tipo: 'password', autocomplete: 'new-password' },
+  { nome: 'conferma', etichetta: 'Ripeti la password', tipo: 'password', autocomplete: 'new-password' }
+];
+
+export default function Registrazione() {
+  const [dati, setDati] = useState({ nome: '', email: '', telefono: '', username: '', password: '', conferma: '', sito: '' });
+  const [errore, setErrore] = useState('');
+  const [invio, setInvio] = useState(false);
+  const [inviata, setInviata] = useState(false);
+
+  const aggiorna = (campo) => (e) => setDati((precedenti) => ({ ...precedenti, [campo]: e.target.value }));
+
+  const invia = async (e) => {
+    e.preventDefault();
+    if (invio) return;
+    setErrore('');
+    if (CAMPI.some((campo) => !String(dati[campo.nome]).trim())) return setErrore('Compila tutti i campi.');
+    if (dati.password.length < 8) return setErrore('La password deve avere almeno 8 caratteri.');
+    if (dati.password !== dati.conferma) return setErrore('Le due password non coincidono.');
+    setInvio(true);
+    try {
+      const { conferma, ...daInviare } = dati;
+      const risposta = await fetch('/api/registrazione', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(daInviare)
+      });
+      const esito = await risposta.json().catch(() => ({}));
+      if (risposta.ok && esito.ok) setInviata(true);
+      else setErrore(esito.errore || 'Qualcosa non ha funzionato, riprova tra poco.');
+    } catch (errore) {
+      setErrore('Connessione non riuscita, riprova.');
+    } finally {
+      setInvio(false);
+    }
+  };
+
+  return (
+    <>
+      <Head>
+        <title>Registrazione · Lot Size Calculator</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+      </Head>
+      <div className="min-h-screen bg-gradient-to-br from-blue-600 to-indigo-800 flex flex-col items-center justify-center p-4">
+        <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
+          <div className="bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-6 rounded-t-xl">
+            <h2 className="text-2xl font-bold text-white text-center">Registrazione</h2>
+          </div>
+
+          {inviata ? (
+            <div className="p-8 space-y-5 text-center">
+              <div className="text-5xl">✅</div>
+              <h3 className="text-xl font-bold text-gray-800">Richiesta inviata!</h3>
+              <p className="text-gray-600">
+                Controlleremo la tua richiesta e ti scriveremo a <span className="font-semibold">{dati.email.trim()}</span> appena il tuo account sarà attivo.
+              </p>
+              <a
+                href="/"
+                className="block w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-lg font-medium hover:from-blue-700 hover:to-indigo-700"
+              >
+                Torna all'accesso
+              </a>
+            </div>
+          ) : (
+            <form onSubmit={invia} className="p-8 space-y-4" noValidate>
+              <p className="text-sm text-gray-600 text-center">
+                Dopo la registrazione controlleremo la tua richiesta: riceverai un'email quando il tuo account sarà attivo.
+              </p>
+              {CAMPI.map((campo) => (
+                <input
+                  key={campo.nome}
+                  type={campo.tipo}
+                  name={campo.nome}
+                  value={dati[campo.nome]}
+                  onChange={aggiorna(campo.nome)}
+                  placeholder={campo.etichetta}
+                  aria-label={campo.etichetta}
+                  autoComplete={campo.autocomplete}
+                  autoCapitalize={campo.nome === 'nome' ? 'words' : 'none'}
+                  maxLength={campo.nome === 'nome' ? 80 : 120}
+                  className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                />
+              ))}
+              {/* Campo trappola: invisibile alle persone, lo compilano solo i programmi automatici */}
+              <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+                <label>
+                  Sito web
+                  <input type="text" name="sito" tabIndex={-1} autoComplete="off" value={dati.sito} onChange={aggiorna('sito')} />
+                </label>
+              </div>
+              {errore && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{errore}</div>
+              )}
+              <button
+                type="submit"
+                disabled={invio}
+                className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 rounded-lg font-medium hover:from-blue-700 hover:to-indigo-700 disabled:opacity-60"
+              >
+                {invio ? 'Invio in corso…' : 'Invia richiesta'}
+              </button>
+              <p className="text-sm text-center text-gray-600">
+                Hai già un account?{' '}
+                <a href="/" className="font-semibold text-blue-600 hover:text-blue-800">Accedi</a>
+              </p>
+            </form>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
