@@ -13,7 +13,7 @@ trading-calculator-deploy/
 │   └── index.js             # Homepage (importa TradingCalculator)
 ├── components/
 │   └── TradingCalculator.jsx # Il tuo calcolatore completo
-└── README.md                # Questo file
+└── README.md                # Questo file 
 ```
 
 ---
