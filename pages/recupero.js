@@ -25,6 +25,7 @@ function Riquadro({ titolo, children }) {
         </div>
         {children}
       </div>
+      <a href="/privacy" className="mt-4 text-white/70 text-xs underline hover:text-white">Privacy</a>
     </div>
   );
 }
