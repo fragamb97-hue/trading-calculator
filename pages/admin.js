@@ -392,6 +392,12 @@ function SchedaUtente({ utente, azione, occupato }) {
     if (esito && esito.password) setNuovaPassword({ password: esito.password, emailInviata: Boolean(esito.emailInviata) });
   };
 
+  // Cancellazione dell'account (per esempio quando il cliente lo chiede): si cancellano anche i dati collegati
+  const eliminaAccount = () => {
+    const messaggio = `Eliminare definitivamente l'account di ${utente.username}? Si cancellano anche i suoi dispositivi e accessi. Non si può annullare.`;
+    if (window.confirm(messaggio)) azione('elimina', { username: utente.username, account: true });
+  };
+
   return (
     <div className={`bg-white border rounded-xl p-4 space-y-3 shadow-sm ${utente.stato === 'bloccato' ? 'border-red-200 opacity-80' : inUscita ? 'border-indigo-200' : 'border-gray-200'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -498,6 +504,14 @@ function SchedaUtente({ utente, azione, occupato }) {
             className="px-3 py-1.5 rounded-lg bg-gray-100 text-gray-700 text-xs sm:text-sm font-semibold hover:bg-gray-200 disabled:opacity-50"
           >
             Nuova password
+          </button>
+          <button
+            type="button"
+            disabled={occupato}
+            onClick={eliminaAccount}
+            className="px-3 py-1.5 rounded-lg bg-red-50 text-red-700 text-xs sm:text-sm font-semibold hover:bg-red-100 disabled:opacity-50"
+          >
+            Elimina account
           </button>
           {nuovaPassword && (
             <span className="text-sm bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-1.5">
@@ -648,7 +662,7 @@ export default function PannelloAdmin() {
           ? `${parametri.username} approvato: email di attivazione inviata ✅`
           : `${parametri.username} approvato, ma l'email non è partita: avvisalo tu (controlla GMAIL_USER e GMAIL_APP_PASSWORD su Vercel).`,
         rifiuta: `Richiesta di ${parametri.username} rifiutata.`,
-        elimina: `Richiesta di ${parametri.username} eliminata.`,
+        elimina: parametri.account ? `Account di ${parametri.username} eliminato.` : `Richiesta di ${parametri.username} eliminata.`,
         salvaLivelli: `Livelli di ${parametri.username} salvati.`,
         ripristinaCodice: `${parametri.username} usa di nuovo i livelli del codice.`,
         impostaStato: `${parametri.username}: stato cambiato in "${parametri.stato}".`,
