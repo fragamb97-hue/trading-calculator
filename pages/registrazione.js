@@ -116,7 +116,11 @@ export default function Registrazione() {
                 <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{errore}</div>
               )}
               <p className="text-xs text-center text-gray-500">
-                Inviando la richiesta confermi di aver letto{' '}
+                Inviando la richiesta accetti i{' '}
+                <a href="/termini" target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-600 hover:text-blue-800">
+                  termini di utilizzo
+                </a>{' '}
+                e confermi di aver letto{' '}
                 <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-600 hover:text-blue-800">
                   l'informativa sulla privacy
                 </a>
