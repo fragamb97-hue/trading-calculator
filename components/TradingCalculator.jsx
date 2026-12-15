@@ -2719,7 +2719,8 @@ const TradingCalculator = () => {
             This tool is a mathematical calculation utility. It does not provide financial, investment, trading, or risk management advice. All results are generated solely from user-defined inputs. The developer assumes no liability for any financial losses resulting from the use of this tool.
           </p>
           <p className="mt-2 text-white/70 text-[11px] text-center">
-            P.IVA {TITOLARE.partitaIva} · <a href="/privacy" className="underline hover:text-white">Privacy</a>
+            P.IVA {TITOLARE.partitaIva} · <a href="/termini" className="underline hover:text-white">Termini</a> ·{' '}
+            <a href="/privacy" className="underline hover:text-white">Privacy</a>
           </p>
         </div>
         
@@ -2959,7 +2960,8 @@ const TradingCalculator = () => {
             This tool is a mathematical calculation utility. It does not provide financial, investment, trading, or risk management advice. All results are generated solely from user-defined inputs. The developer assumes no liability for any financial losses resulting from the use of this tool.
           </p>
           <p className="mt-1 text-gray-500 text-[10px] text-center">
-            P.IVA {TITOLARE.partitaIva} · <a href="/privacy" className="underline hover:text-gray-700">Privacy</a>
+            P.IVA {TITOLARE.partitaIva} · <a href="/termini" className="underline hover:text-gray-700">Termini</a> ·{' '}
+            <a href="/privacy" className="underline hover:text-gray-700">Privacy</a>
           </p>
         </div>
         
