@@ -45,7 +45,8 @@ export default function Privacy() {
 
             <Sezione titolo="1. Chi tratta i tuoi dati">
               <p>
-                Il titolare del trattamento è {daCompletare(TITOLARE.nome)}, partita IVA {TITOLARE.partitaIva}. Per qualsiasi
+                Il titolare del trattamento è {daCompletare(TITOLARE.nome)}, partita IVA {TITOLARE.partitaIva}
+                {TITOLARE.indirizzo ? `, ${TITOLARE.indirizzo}` : ''}. Per qualsiasi
                 domanda o richiesta sulla privacy puoi scrivere a {email}.
               </p>
             </Sezione>
@@ -172,7 +173,9 @@ export default function Privacy() {
             </div>
           </div>
         </div>
-        <p className="mt-4 text-white/60 text-xs text-center">P.IVA {TITOLARE.partitaIva}</p>
+        <p className="mt-4 text-white/60 text-xs text-center">
+          P.IVA {TITOLARE.partitaIva} · <a href="/termini" className="underline hover:text-white">Termini di utilizzo</a>
+        </p>
       </div>
     </>
   );
