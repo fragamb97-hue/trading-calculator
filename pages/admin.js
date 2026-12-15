@@ -363,7 +363,7 @@ function SchedaUtente({ utente, azione, occupato }) {
   const [livelli, setLivelli] = useState(utente.livelli);
   const [sottolivello3, setSottolivello3] = useState(utente.sottolivello3);
   const [data, setData] = useState(utente.pagatoFinoAl || '');
-  const [nuovaPassword, setNuovaPassword] = useState('');
+  const [nuovaPassword, setNuovaPassword] = useState(null); // { password, emailInviata }
 
   // Quando arrivano dati nuovi dal server riparte da quelli
   useEffect(() => {
@@ -387,9 +387,9 @@ function SchedaUtente({ utente, azione, occupato }) {
   };
 
   const resetPassword = async () => {
-    if (!window.confirm(`Creare una nuova password per ${utente.username}? Quella attuale smetterà di funzionare.`)) return;
+    if (!window.confirm(`Creare una nuova password per ${utente.username}? Quella attuale smetterà di funzionare e la nuova gli arriverà per email.`)) return;
     const esito = await azione('resetPassword', { username: utente.username });
-    if (esito && esito.password) setNuovaPassword(esito.password);
+    if (esito && esito.password) setNuovaPassword({ password: esito.password, emailInviata: Boolean(esito.emailInviata) });
   };
 
   return (
@@ -501,7 +501,8 @@ function SchedaUtente({ utente, azione, occupato }) {
           </button>
           {nuovaPassword && (
             <span className="text-sm bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-1.5">
-              Nuova password: <span className="font-mono font-bold select-all">{nuovaPassword}</span> (comunicala al cliente)
+              Nuova password: <span className="font-mono font-bold select-all">{nuovaPassword.password}</span>{' '}
+              {nuovaPassword.emailInviata ? '(inviata anche per email)' : "(l'email non è partita: comunicala tu al cliente)"}
             </span>
           )}
         </div>
@@ -653,7 +654,9 @@ export default function PannelloAdmin() {
         impostaStato: `${parametri.username}: stato cambiato in "${parametri.stato}".`,
         impostaScadenza: esito.pagatoFinoAl ? `${parametri.username}: pagato fino al ${formattaData(esito.pagatoFinoAl)}.` : `${parametri.username}: scadenza tolta.`,
         rinnova: `${parametri.username}: pagato fino al ${formattaData(esito.pagatoFinoAl)}.`,
-        resetPassword: `Nuova password creata per ${parametri.username}.`,
+        resetPassword: esito.emailInviata
+          ? `Nuova password creata per ${parametri.username} e inviata per email ✅`
+          : `Nuova password creata per ${parametri.username}, ma l'email non è partita: comunicala tu.`,
         scollegaDispositivi: parametri.ids
           ? `${parametri.username}: dispositivo scollegato.`
           : `${parametri.username}: tutti i dispositivi scollegati.`,
@@ -664,7 +667,8 @@ export default function PannelloAdmin() {
           ? `Un dispositivo alla volta: ${parametri.sessioneUnica ? 'acceso' : 'spento'}.`
           : `Dispositivi per account: ${parametri.limitePredefinito}.`
       };
-      setAvviso({ tipo: nome === 'approva' && !esito.emailInviata ? 'attenzione' : 'ok', testo: messaggi[nome] || 'Fatto.' });
+      const senzaEmail = (nome === 'approva' || nome === 'resetPassword') && !esito.emailInviata;
+      setAvviso({ tipo: senzaEmail ? 'attenzione' : 'ok', testo: messaggi[nome] || 'Fatto.' });
       await carica();
       return esito;
     } catch (errore) {
