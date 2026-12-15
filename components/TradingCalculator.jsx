@@ -2700,10 +2700,15 @@ const TradingCalculator = () => {
                 {avvisoLogin.testo}
               </div>
             )}
-            <p className="text-sm text-center text-gray-600">
-              Non hai un account?{' '}
-              <a href="/registrazione" className="font-semibold text-blue-600 hover:text-blue-800">Registrati</a>
-            </p>
+            <div className="text-sm text-center text-gray-600 space-y-2">
+              <p>
+                <a href="/recupero" className="font-semibold text-blue-600 hover:text-blue-800">Password dimenticata?</a>
+              </p>
+              <p>
+                Non hai un account?{' '}
+                <a href="/registrazione" className="font-semibold text-blue-600 hover:text-blue-800">Registrati</a>
+              </p>
+            </div>
           </div>
         </div>
         
