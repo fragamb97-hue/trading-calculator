@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ADMIN } from '../lib/admin';
+import { TITOLARE } from '../lib/titolare';
 
 // UTENTI: username, password, livelli e sotto livelli ora stanno in lib/utenti.js
 // (li legge solo il server, così non sono più visibili nel browser).
@@ -2717,6 +2718,9 @@ const TradingCalculator = () => {
           <p className="text-white/60 text-[9px] leading-tight text-center">
             This tool is a mathematical calculation utility. It does not provide financial, investment, trading, or risk management advice. All results are generated solely from user-defined inputs. The developer assumes no liability for any financial losses resulting from the use of this tool.
           </p>
+          <p className="mt-2 text-white/70 text-[11px] text-center">
+            P.IVA {TITOLARE.partitaIva} · <a href="/privacy" className="underline hover:text-white">Privacy</a>
+          </p>
         </div>
         
         {showLoginError && (
@@ -2953,6 +2957,9 @@ const TradingCalculator = () => {
         <div className="mt-4 w-full max-w-4xl px-4">
           <p className="text-gray-500 text-[9px] leading-tight text-center">
             This tool is a mathematical calculation utility. It does not provide financial, investment, trading, or risk management advice. All results are generated solely from user-defined inputs. The developer assumes no liability for any financial losses resulting from the use of this tool.
+          </p>
+          <p className="mt-1 text-gray-500 text-[10px] text-center">
+            P.IVA {TITOLARE.partitaIva} · <a href="/privacy" className="underline hover:text-gray-700">Privacy</a>
           </p>
         </div>
         
