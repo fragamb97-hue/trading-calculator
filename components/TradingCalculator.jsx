@@ -127,6 +127,24 @@ const getBroker5ersReal = (capitale, prezzoIngresso, direzione) => {
   };
 };
 
+// Fase Real: la prop "principale" è quella i cui Stop Loss e Take Profit in prezzo si calcolano per primi
+// (quelli dell'altra prop si ricavano da questi). Prima contano le priorità fisse, poi il capitale più basso
+// (a parità di capitale vince Prop 1).
+// Priorità fisse: [prop che diventa principale, prop rispetto a cui ha la priorità]
+const PRIORITA_FASE_REAL = [
+  ['alphacapital', 'the5ers']
+];
+const propPrincipaleFaseReal = (prop1, prop2, capitale1, capitale2) => {
+  if (prop1 === 'masterfunders' || prop2 === 'masterfunders') return prop1 === 'masterfunders' ? prop1 : prop2;
+  for (const [prioritaria, altra] of PRIORITA_FASE_REAL) {
+    if (prop1 === prioritaria && prop2 === altra) return prop1;
+    if (prop2 === prioritaria && prop1 === altra) return prop2;
+  }
+  const cap1 = Number(capitale1) || 0;
+  const cap2 = Number(capitale2) || 0;
+  return cap1 <= cap2 ? prop1 : prop2;
+};
+
 const PROP_WEIGHTS = {
   'the5ers': 1.0,
   'masterfunders': 1.0,
@@ -2403,22 +2421,8 @@ const TradingCalculator = () => {
       const prezzoIngresso = Number(prezzoIngressoReal);
       const moltiplicatore = 100; // Moltiplicatore per l'oro
       
-      // Determina qual è la prop principale
-      let propPrincipaleE1 = false; // true se prop1 è principale, false se prop2 è principale
-      
-      if (prop1 === 'masterfunders' || prop2 === 'masterfunders') {
-        propPrincipaleE1 = prop1 === 'masterfunders';
-      } else {
-        const cap1 = Number(capitale1) || 0;
-        const cap2 = Number(capitale2) || 0;
-        if (cap1 <= cap2) {
-          propPrincipaleE1 = true;
-        } else if (cap2 < cap1) {
-          propPrincipaleE1 = false;
-        } else {
-          propPrincipaleE1 = true; // Se uguali, prop1
-        }
-      }
+      // Determina qual è la prop principale (priorità fisse, poi capitale più basso)
+      const propPrincipaleE1 = propPrincipaleFaseReal(prop1, prop2, capitale1, capitale2) === prop1;
       
       // Calcola prezzi per la prop principale con formule normali
       let stopLossPrincipale, takeProfitPrincipale;
@@ -3782,21 +3786,8 @@ const TradingCalculator = () => {
                       {(prop1 && prop2) && (
                         <div className="bg-blue-600 text-white px-4 py-2 rounded-full text-sm font-semibold shadow-md">
                           {(() => {
-                            // Determina prop principale
-                            let propPrincipale = '';
-                            if (prop1 === 'masterfunders' || prop2 === 'masterfunders') {
-                              propPrincipale = prop1 === 'masterfunders' ? prop1 : prop2;
-                            } else {
-                              const cap1 = Number(capitale1) || 0;
-                              const cap2 = Number(capitale2) || 0;
-                              if (cap1 <= cap2) {
-                                propPrincipale = prop1;
-                              } else if (cap2 < cap1) {
-                                propPrincipale = prop2;
-                              } else {
-                                propPrincipale = prop1; // Se uguali, prop1
-                              }
-                            }
+                            // Determina prop principale (stessa regola dei calcoli)
+                            const propPrincipale = propPrincipaleFaseReal(prop1, prop2, capitale1, capitale2);
                             
                             // Mappa nome per visualizzazione
                             const nomiProp = {
